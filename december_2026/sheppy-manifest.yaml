@@ -854,7 +854,11 @@ nodes:
           # /root/.cache (the kernel-cache volume) is writable, e.g.
           # /root/.cache/plan_log.jsonl.
           plan_log: ""
-        publishes: []
+        # The robot's collision spheres and the current world, as JSON, latched
+        # (RAMMP-CuRobo feat/collision-model; not in 2.0.2). The arm control
+        # panel draws it.
+        publishes:
+          - /rammp_curobo/collision_model
         subscribes:
           - /arm/robot_description
       # No mock. The mock convention here is "publish an empty message at the

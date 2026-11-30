@@ -18,7 +18,13 @@ def _wrist_alternatives() -> dict:
 def test_puck_alternative_is_the_oak_plus_the_name_list():
     alts = _wrist_alternatives()
     base, puck = alts["oak_d_pro_docker"], alts["oak_d_pro_puck_docker"]
-    assert puck["params"] == base["params"]
+    # Through the Puck it runs at 10 fps; everything else follows the anchor.
+    assert puck["params"] == {
+        **base["params"],
+        "color.i_fps": 10.0,
+        "depth.i_fps": 10.0,
+        "sync.sync_threshold": 50,
+    }
     want = dict(base["container"])
     want["environment"] = {
         **base["container"]["environment"],

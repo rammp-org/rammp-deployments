@@ -627,6 +627,10 @@ nodes:
           # `--ros-args --params-file` to a `ros2 launch` command, which
           # Humble rejects. `host` stays at its 0.0.0.0 default.
           command: [ros2, launch, kinova_gen3_panel, panel.launch.py, "port:=8090"]
+          # `ros2 launch` as PID 1 doesn't pass SIGTERM to the panel, so a stop
+          # would SIGKILL it after the grace period, with no goal cancel and no
+          # release_control. On SIGINT it passes it on (measured 0.2 s, clean).
+          stop_signal: SIGINT
         publishes:
           - /estop
           - /setpoint/joint_velocity

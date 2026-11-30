@@ -105,6 +105,8 @@ def test_recorder_alternatives_differ_only_in_command():
     }
     assert force["user"] == "1000:1000" and force["stop_signal"] == "SIGINT"
     assert "/home/snorlax/rammp_bags:/bags" in force["volumes"]
+    # As uid 1000 the container has no home: ROS fails to create //.ros/log and exits.
+    assert force["environment"]["HOME"] == "/tmp"
     for alt_id, c in (("force", force), ("everything", everything)):
         assert f"-o /bags/{alt_id}/" in c["command"][-1]
         assert "--max-bag-duration 600" in c["command"][-1]

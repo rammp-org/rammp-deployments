@@ -427,14 +427,15 @@ nodes:
     # Once per host: mkdir -p /home/snorlax/rammp_bags (docker would create it root-owned).
     #
     # The image is rammp-tools' foxglove: rosbag2 and every rammp interface package, but no
-    # ffmpeg_image_transport_msgs, so the H.264 `…/ffmpeg` topics can't be recorded with it.
+    # ffmpeg_image_transport_msgs or rammp_curobo_interfaces: the H.264 `…/ffmpeg` topics and the
+    # planner's action feedback are skipped (rosbag2 warns "unknown type").
     # Measured on snorlax 2026-11-30 (scene OAK): raw color 45 MB/s and depth 30 MB/s — never
     # recorded; JPEG color 4.7 MB/s, PNG depth 6.0 MB/s.
     alternatives:
       # The momentum observer's residual (the arm's contact_debug_topic), the arm's state and
       # setpoints, TF, diagnostics (Contact detection: active profile, thresholds, would-be trips),
       # /rosout, and every engine's status and action status/feedback, which is what ties a
-      # stretch of the bag to an engine. ≈1–2 MB/s.
+      # stretch of the bag to an engine. Measured 0.14 MB/s with the arm idle and no engines up.
       - id: force
         kind: docker
         container:
@@ -451,6 +452,8 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
+            # uid 1000 has no home in the image: without one ROS can't create ~/.ros/log and exits.
+            HOME: /tmp
           command:
             - bash
             - -c
@@ -459,8 +462,9 @@ nodes:
         subscribes: []
       # Every topic, for replaying demos in RAMMS — except images: of those only JPEG color and
       # PNG depth (compressedDepth) are kept. Every other transport is excluded on purpose:
-      # subscribing to one makes the camera node encode it. ≈18 MB/s with both cameras, ≈500 GB
-      # per 8 h day: offload daily or the disk fills in under two days.
+      # subscribing to one makes the camera node encode it (measured: scene camera 18% → 54% CPU,
+      # wrist 22% → 37%). The wrist publishes no JPEG transport, so there is no wrist color here.
+      # Measured 7.8 MB/s ≈ 225 GB per 8 h day: offload daily.
       - id: everything
         kind: docker
         container:
@@ -475,6 +479,8 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
+            # uid 1000 has no home in the image: without one ROS can't create ~/.ros/log and exits.
+            HOME: /tmp
           command:
             - bash
             - -c

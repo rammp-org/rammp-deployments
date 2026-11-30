@@ -14,13 +14,16 @@
 mounts:
   ros__parameters:
     transforms: [scene_camera, wrist_camera]
+    # Recalibrated 2026-11-20 (ChArUco board seen by the wrist and scene cameras at once, 5 captures,
+    # spread 1.9 mm / 0.18 deg) after the camera was moved. Was (#177): xyz [0.151329, -0.571954, 0.391385],
+    # quat_xyzw [0.0137645, 0.0170993, 0.2148372, 0.9764032].
     scene_camera:
       parent: arm_mount
       child: scene_camera
-      xyz: [0.151329, -0.571954, 0.391385]
-      quat_xyzw: [0.0137645, 0.0170993, 0.2148372, 0.9764032]
+      xyz: [0.1739, -0.6187, 0.3901]
+      quat_xyzw: [0.0150, -0.0084, 0.2008, 0.9795]
     wrist_camera:
       parent: arm_end_effector_link
       child: wrist_camera
-      xyz: [-0.005351, 0.06953, 0.022506]
-      quat_xyzw: [0.5062226, 0.506811, 0.4947239, -0.4920666]
+      xyz: [-0.0026, 0.0633, 0.0134]
+      quat_xyzw: [0.5203, 0.5056, 0.4876, -0.4856]

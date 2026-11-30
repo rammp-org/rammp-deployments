@@ -418,6 +418,71 @@ nodes:
       # No mock: nothing in the graph consumes it, so an unselected node costs
       # a workstation profile nothing.
 
+  - name: recorder
+    description: Bags the demos — force data only, or everything but raw images (#193)
+    select: single
+    # Started by hand alongside the stack; no profile selects it. Plain `ros2 bag record` (sqlite3)
+    # into /home/snorlax/rammp_bags/<alternative>/<UTC start time>/, split every 10 min so a
+    # crash loses at most the open split and the daily offload can copy closed ones.
+    # Once per host: mkdir -p /home/snorlax/rammp_bags (docker would create it root-owned).
+    #
+    # The image is rammp-tools' foxglove: rosbag2 and every rammp interface package, but no
+    # ffmpeg_image_transport_msgs, so the H.264 `…/ffmpeg` topics can't be recorded with it.
+    # Measured on snorlax 2026-11-30 (scene OAK): raw color 45 MB/s and depth 30 MB/s — never
+    # recorded; JPEG color 4.7 MB/s, PNG depth 6.0 MB/s.
+    alternatives:
+      # The momentum observer's residual (the arm's contact_debug_topic), the arm's state and
+      # setpoints, TF, diagnostics (Contact detection: active profile, thresholds, would-be trips),
+      # /rosout, and every engine's status and action status/feedback, which is what ties a
+      # stretch of the bag to an engine. ≈1–2 MB/s.
+      - id: force
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.1
+          network_mode: host
+          ipc: host
+          user: "1000:1000"
+          # sheppy stops a node with SIGINT first; `exec` makes the recorder PID 1 so it gets it
+          # and closes the bag (metadata.yaml) cleanly.
+          stop_signal: SIGINT
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - /home/snorlax/rammp_bags:/bags
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          command:
+            - bash
+            - -c
+            - exec ros2 bag record -o /bags/force/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -e '^/(contact_monitor/residual|joint_states|ee_state|control_status|stream_status|diagnostics|gripper_state|setpoint/[a-z_]+|tf|tf_static|rosout|rammp_orchestrator/progress|[a-z_]+/status|[a-z_]+/execute_action/_action/(status|feedback))$'
+        publishes: []
+        subscribes: []
+      # Every topic, for replaying demos in RAMMS — except images: of those only JPEG color and
+      # PNG depth (compressedDepth) are kept. Every other transport is excluded on purpose:
+      # subscribing to one makes the camera node encode it. ≈18 MB/s with both cameras, ≈500 GB
+      # per 8 h day: offload daily or the disk fills in under two days.
+      - id: everything
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.1
+          network_mode: host
+          ipc: host
+          user: "1000:1000"
+          stop_signal: SIGINT
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - /home/snorlax/rammp_bags:/bags
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          command:
+            - bash
+            - -c
+            - exec ros2 bag record -o /bags/everything/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -a -x '.*/(image_raw|image_rect_raw)(/(theora|ffmpeg))?$|.*/color/image_raw/compressedDepth$|.*/depth/image_rect_raw/compressed$|^/engine_overlay/.*|^/perception/scene_segmenter/overlay/.*'
+        publishes: []
+        subscribes: []
+      # No mock: nothing in the graph consumes it.
+
   - name: arm
     description: Kinova Gen3 7-DoF on a 2F-85 gripper
     select: single

@@ -5,7 +5,7 @@
 # and reals, and the driver does not start.
 /**:
   ros__parameters:
-    # Read off the arm in the Web App on 2026-11-18 ([15.709, 264.868, 200.948,
-    # 223.095, 320.016, 327.955, 132.377] deg), in rad within +-pi. Not yet
+    # Read off the arm's /joint_states on 2026-11-30 (Web App: [26.990, 245.131,
+    # 178.811, 234.833, 3.518, 292.432, 73.253] deg), in rad within +-pi. Not yet
     # checked against gen_1_5's chair, seat and occupant layers.
-    presets.home: [0.2742, -1.6604, -2.7760, -2.3894, -0.6979, -0.5593, 2.3104]
+    presets.home: [0.4711, -2.0048, 3.1208, -2.1846, 0.0614, -1.1793, 1.2785]

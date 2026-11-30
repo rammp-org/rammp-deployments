@@ -581,10 +581,10 @@ nodes:
           - /joint_states
 
   - name: arm_panel
-    description: Arm test panel — web page and WebSocket on :8090 for jogging and checking the arm
+    description: Arm control panel — web page and WebSocket on :8090 for jogging and checking the arm
     select: single
     alternatives:
-      # kinova-gen3-ros2's kinova_gen3_panel, in the same image as the arm
+      # The arm control panel (kinova-gen3-ros2's kinova_gen3_panel), in the same image as the arm
       # driver and started separately. It talks only to the arm node, over ROS,
       # and serves the page and one WebSocket on one port (8090), reached at
       # http://<machine>:8090 from any machine on the network (Tailscale too);

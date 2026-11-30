@@ -561,10 +561,15 @@ nodes:
           expect_gripper: true
           # enforce | observe | off (the driver's default is enforce). observe logs a contact and
           # never stops the arm: the microwave door pull trips the default thresholds, and the
-          # daily demo runs every kitchen task on this arm. Read-only, so it changes only with a
+          # demos run every kitchen task on this arm. Read-only, so it changes only with a
           # restart. QUOTED: a bare `off` is YAML for false, and the node exits on a bool.
           contact_detection: "observe"
+          # The observer's residual r on /contact_monitor/residual (sensor_msgs/JointState, effort =
+          # r in N·m, 50 Hz), so the `recorder` node can bag it from every demo and the thresholds
+          # can be set from real runs (#193). Read-only: takes effect on an arm restart.
+          contact_debug_topic: true
         publishes:
+          - /contact_monitor/residual
           - /joint_states
           - /ee_state
           - /control_status

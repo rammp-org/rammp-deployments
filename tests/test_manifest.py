@@ -39,3 +39,17 @@ def test_puck_environment_follows_the_oak_environment():
     text = MANIFEST.read_text()
     assert "environment: &oak_wrist_env" in text
     assert "<<: *oak_wrist_env" in text
+
+
+def _alternative(node_name: str, alt_id: str) -> dict:
+    data = yaml.safe_load(MANIFEST.read_text())
+    (node,) = [n for n in data["nodes"] if n["name"] == node_name]
+    (alt,) = [a for a in node["alternatives"] if a["id"] == alt_id]
+    return alt
+
+
+def test_nightly_arm_publishes_the_contact_residual():
+    arm = _alternative("arm", "kinova_gen3_driver_nightly")
+    assert arm["params"]["contact_debug_topic"] is True
+    assert arm["params"]["contact_detection"] == "observe"
+    assert "/contact_monitor/residual" in arm["publishes"]

@@ -87,6 +87,7 @@ IMAGES_DROPPED = [
     "/scene_camera/color/image_raw/compressedDepth",
     "/wrist_camera/depth/image_rect_raw/compressed",
     "/engine_overlay/image_raw",
+    "/microwave_place/sam3_overlay",
     "/perception/scene_segmenter/overlay/compressed",
 ]
 
@@ -111,6 +112,9 @@ def test_recorder_alternatives_differ_only_in_command():
         assert f"-o /bags/{alt_id}/" in c["command"][-1]
         assert "--max-bag-duration 600" in c["command"][-1]
         assert "--include-hidden-topics" in c["command"][-1]
+        # A /bags docker created root-owned (no mkdir first) must fail loudly, with the fix.
+        assert c["command"][-1].startswith("test -w /bags ||")
+        assert "chown 1000:1000 /home/snorlax/rammp_bags" in c["command"][-1]
 
 
 def test_no_profile_selects_the_recorder():

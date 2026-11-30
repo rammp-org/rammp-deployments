@@ -424,7 +424,8 @@ nodes:
     # Started by hand alongside the stack; no profile selects it. Plain `ros2 bag record` (sqlite3)
     # into /home/snorlax/rammp_bags/<alternative>/<UTC start time>/, split every 10 min so a
     # crash loses at most the open split and the daily offload can copy closed ones.
-    # Once per host: mkdir -p /home/snorlax/rammp_bags (docker would create it root-owned).
+    # Once per host: mkdir -p /home/snorlax/rammp_bags. Started without it, docker creates it
+    # root-owned and the recorder exits saying so; fix with sudo chown 1000:1000 on that directory.
     #
     # The image is rammp-tools' foxglove: rosbag2 and every rammp interface package, but no
     # ffmpeg_image_transport_msgs or rammp_curobo_interfaces: the H.264 `…/ffmpeg` topics and the
@@ -457,13 +458,14 @@ nodes:
           command:
             - bash
             - -c
-            - exec ros2 bag record -o /bags/force/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -e '^/(contact_monitor/residual|joint_states|ee_state|control_status|stream_status|diagnostics|gripper_state|setpoint/[a-z_]+|tf|tf_static|rosout|rammp_orchestrator/progress|[a-z_]+/status|[a-z_]+/execute_action/_action/(status|feedback))$'
+            - test -w /bags || { echo "recorder cannot write /bags; run sudo chown 1000:1000 /home/snorlax/rammp_bags" >&2; exit 1; } && exec ros2 bag record -o /bags/force/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -e '^/(contact_monitor/residual|joint_states|ee_state|control_status|stream_status|diagnostics|gripper_state|setpoint/[a-z_]+|tf|tf_static|rosout|rammp_orchestrator/progress|[a-z_]+/status|[a-z_]+/execute_action/_action/(status|feedback))$'
         publishes: []
         subscribes: []
       # Every topic, for replaying demos in RAMMS — except images: of those only JPEG color and
       # PNG depth (compressedDepth) are kept. Every other transport is excluded on purpose:
-      # subscribing to one makes the camera node encode it (measured: scene camera 18% → 54% CPU,
-      # wrist 22% → 37%). The wrist publishes no JPEG transport, so there is no wrist color here.
+      # subscribing to one makes the camera node encode it. Debug overlays (`…overlay…`, e.g.
+      # microwave_place's raw RGB sam3_overlay) are excluded too. (Measured: scene camera 18% → 54% CPU,
+      # wrist 22% → 37%.) The wrist publishes no JPEG transport, so there is no wrist color here.
       # Measured 7.8 MB/s ≈ 225 GB per 8 h day: offload daily.
       - id: everything
         kind: docker
@@ -484,7 +486,7 @@ nodes:
           command:
             - bash
             - -c
-            - exec ros2 bag record -o /bags/everything/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -a -x '.*/(image_raw|image_rect_raw)(/(theora|ffmpeg))?$|.*/color/image_raw/compressedDepth$|.*/depth/image_rect_raw/compressed$|^/engine_overlay/.*|^/perception/scene_segmenter/overlay/.*'
+            - test -w /bags || { echo "recorder cannot write /bags; run sudo chown 1000:1000 /home/snorlax/rammp_bags" >&2; exit 1; } && exec ros2 bag record -o /bags/everything/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -a -x '.*/(image_raw|image_rect_raw)(/(theora|ffmpeg))?$|.*/color/image_raw/compressedDepth$|.*/depth/image_rect_raw/compressed$|.*overlay.*'
         publishes: []
         subscribes: []
       # No mock: nothing in the graph consumes it.

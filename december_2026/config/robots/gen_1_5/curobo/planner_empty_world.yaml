@@ -30,3 +30,7 @@ planner:
   num_ik_seeds: 512
   reseed_each_plan: true
   graph_fallback: true
+  # A joint goal reaches exactly those joints or fails: no FK-pose fallback
+  # ("auto"), which plans to the goal's pose and can land in another IK
+  # solution, several rad away (kinova-gen3-ros2#10).
+  joint_space_method: js

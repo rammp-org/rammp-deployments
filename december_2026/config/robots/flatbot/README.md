@@ -6,10 +6,10 @@ GMSL (Jetson AGX Orin 64GB, `snorlax`).
 
 ## Cabling
 
-| Jetson NIC | Goes to                                | Addressing                                      |
-| ---------- | -------------------------------------- | ----------------------------------------------- |
-| `enp3s0`   | Kinova Gen3 base, direct               | static `192.168.1.11/24`, no gateway; arm `.10` |
-| `eno1`     | ESP32-P4 sensor network (PoE for OAKs) | DHCP from `192.168.4.1`                         |
+| Jetson NIC | Goes to                                | Addressing                                             |
+| ---------- | -------------------------------------- | ------------------------------------------------------ |
+| `enp3s0`   | Kinova Gen3 base, direct               | static `192.168.1.11/24`, no gateway; arm `.10`        |
+| `eno1`     | ESP32-P4 sensor network (PoE for OAKs) | static `192.168.4.200/24`; MIB `.1` leases `.2`-`.101` |
 
 The scene camera is on the sensor network. The wrist camera is cabled through the arm by
 the Kinova Vision Puck: it sits on the arm's wrist subnet `10.20.0.0/24` at `10.20.0.50`

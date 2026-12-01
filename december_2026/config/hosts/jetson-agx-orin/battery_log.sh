@@ -7,15 +7,16 @@
 #        ./battery_log.sh check     report each piece; exit 1 if any is off
 #   sudo ./battery_log.sh undo      remove the service (the logs stay)
 #
-# Runs on this host's ROS 2 (/opt/ros/$ROS_DISTRO, rclpy and rmw_cyclonedds_cpp), as the user that runs sudo, and joins
-# the fleet's DDS with config/dds/cyclonedds-host.xml plus this host's robot (scripts/set_robot.py). Override LOG_DIR=
-# to log elsewhere.
+# Runs on this host's ROS 2 (/opt/ros/$ROS_DISTRO, rclpy and rmw_cyclonedds_cpp), as the user that owns this checkout
+# (the one that runs sheppy; any sudoer can install it for them), and joins the fleet's DDS with
+# config/dds/cyclonedds-host.xml plus this host's robot (scripts/set_robot.py). Override LOG_DIR= to log elsewhere.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 LOG_DIR=${LOG_DIR:-/home/snorlax/rammp_bags/battery}
 ROS_DISTRO=${ROS_DISTRO:-humble}
 UNIT=rammp-battery-log
-RUN_USER=${SUDO_USER:-$(id -un)}
+# The checkout's owner, not the sudo caller: they own the logs and the files the service runs.
+RUN_USER=$(stat -c %U "$ROOT")
 HOST_DDS=$ROOT/december_2026/config/dds/cyclonedds-host.xml
 # Through the link, not its target: the service follows set_robot.py on its next restart.
 ROBOT_DDS=$ROOT/december_2026/config/robots/current/cyclonedds.xml
@@ -59,8 +60,8 @@ check() {
 }
 
 install_() {
-  if [ "$(id -u)" != 0 ] || [ -z "${SUDO_USER:-}" ]; then
-    echo "run with sudo from the user that runs sheppy: the service runs as them" >&2
+  if [ "$(id -u)" != 0 ]; then
+    echo "run with sudo (any sudoer): the service runs as $RUN_USER, who owns $ROOT" >&2
     return 1
   fi
   if ! ros_ok; then

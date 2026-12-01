@@ -95,7 +95,8 @@ december_2026/config/hosts/jetson-agx-orin/battery_log.sh check          # any t
 ```
 
 - The `rammp-battery-log` service runs `scripts/battery_logger.py` on this host's ROS 2 (`/opt/ros/humble`: rclpy,
-  `sensor_msgs`, `rmw_cyclonedds_cpp`), as the user that ran `sudo`. It restarts on a crash, and starts at boot.
+  `sensor_msgs`, `rmw_cyclonedds_cpp`), as the user that owns the checkout (snorlax), whoever runs the `sudo`. It
+  restarts on a crash, and starts at boot.
 - It joins the fleet's DDS the way the containers do. `config/dds/cyclonedds-host.xml` holds the settings the rammp
   images carry in `/etc/cyclonedds/config.xml`, and the robot's `cyclonedds.xml` names the NIC. The service reads the
   robot through `config/robots/current`, so it follows `set_robot.py` on its next restart.

@@ -200,6 +200,8 @@ def test_battery_log_is_a_host_service_on_the_fleets_dds():
         "ROBOT_DDS=$ROOT/december_2026/config/robots/current/cyclonedds.xml" in script
     )
     assert "Restart=always" in script and "KillSignal=SIGINT" in script
+    # Any sudoer installs it; it runs as the checkout's owner.
+    assert 'RUN_USER=$(stat -c %U "$ROOT")' in script and "User=$RUN_USER" in script
 
 
 def test_host_dds_config_is_the_images_and_names_no_interface():

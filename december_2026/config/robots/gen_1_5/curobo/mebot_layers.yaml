@@ -152,7 +152,27 @@ seat:
     scan_02: [[-0.4300, -0.6100, 0.2200], [0.1800, -0.5100, 0.2900]]
     scan_03: [[0.0900, -0.5300, -0.5100], [0.2700, -0.4200, -0.3500]]
     scan_04: [[0.0900, -0.1500, -0.5100], [0.2700, -0.0400, -0.3500]]
-    scan_05: [[-0.4300, -0.0500, 0.2300], [-0.0700, 0.0400, 0.3200]]
+    # The arm-side armrest is MEASURED, not scanned (2026-12-01). The scan's box
+    # (scan_05: [[-0.43, -0.05, 0.23], [-0.07, 0.04, 0.32]]) put it 7 cm too far
+    # forward and 3 cm too low, and 9 cm deep where the pad is 3 cm. That put the
+    # `home` preset 47 mm inside it, so plan_to_joints to home always failed.
+    # Re-running scan_to_boxes.py brings scan_05 back: drop it again.
+    #
+    # The pad, from closed-fingertip touches on the arm (arm_mount, m): front
+    # face x -0.142, outer side face y +0.045, top z 0.348. Tape measurements:
+    # 37 cm long, 10.5 cm wide, 3 cm thick. True box:
+    #   [[-0.512, -0.060, 0.318], [-0.142, 0.045, 0.348]]
+    # It is meant to be UNPADDED, which the planner cannot do for a layer box
+    # yet (RAMMP-CuRobo#76). Until then it is written 0.02 smaller per side
+    # (world_padding), so the padded box cuRobo plans against is the true one.
+    # The 3 cm thickness cannot shrink by 4 cm, so it is a zero-thickness slab
+    # at the pad's mid-height and pads to 4 cm, 5 mm over top and bottom. When
+    # #76 ships, write the true box and add seat/armrest to no_pad_names.
+    armrest: [[-0.4920, -0.0400, 0.3330], [-0.1620, 0.0250, 0.3330]]
+    # The bracket under the rear of the pad, NOT measured: a conservative guess
+    # from the pad's footprint, from 10 cm behind its front face down to the
+    # post (scan_11). Padded as usual.
+    armrest_bracket: [[-0.5120, -0.0600, 0.2300], [-0.2420, 0.0450, 0.3180]]
     scan_06: [[-0.0900, -0.6400, 0.2600], [0.0600, -0.5200, 0.3800]]
     scan_07: [[0.1200, -0.6400, 0.2900], [0.2100, -0.5200, 0.4100]]
     scan_08: [[0.0900, -0.3300, -0.4300], [0.2100, -0.2400, -0.3500]]

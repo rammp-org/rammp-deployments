@@ -53,8 +53,11 @@ else
     gh release download "$tag" -R "$repo" -p "$asset" -D "$tmp"
     unzip -q "$tmp/$asset" -d "$tmp"
     # Zipped on Windows, so nothing is executable. The launch script makes
-    # the UI binary executable itself, but not itself.
+    # the UI binary executable itself, but not itself. rammpui-x.sh (builds
+    # from test-main-8ad5a7a on) runs itself again under xinit, so it needs
+    # the bit too.
     chmod +x "$tmp/$build/RammpUI-Arm64.sh"
+    if [ -e "$tmp/$build/rammpui-x.sh" ]; then chmod +x "$tmp/$build/rammpui-x.sh"; fi
     mv "$tmp/$build" "$root/$build"
 fi
 

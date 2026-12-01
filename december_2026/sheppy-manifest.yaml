@@ -1416,10 +1416,9 @@ nodes:
         publishes: []
         subscribes: []
       # The same build without the desktop (touch works better with no GNOME in
-      # between), for a host that boots to a text console (`systemctl
-      # set-default multi-user.target`) and lets X start over ssh
-      # (/etc/X11/Xwrapper.config: allowed_users=anybody, needs_root_rights=yes;
-      # rammp-ui README, "A session without the desktop"). rammpui-x.sh, in
+      # between), for a host that boots to a text console and lets X start over
+      # ssh: config/hosts/jetson-agx-orin/headless_ui.sh install sets that up
+      # (its README, "Touchscreen UI without the desktop"). rammpui-x.sh, in
       # every rammp-ui build from test-main-8ad5a7a on, starts its own X server
       # on :0 (vt7) with only RammpUI in it; quitting the UI ends it. It refuses
       # to start while another X server runs, so not with the desktop up.

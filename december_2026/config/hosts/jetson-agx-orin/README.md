@@ -82,3 +82,43 @@ december_2026/config/hosts/jetson-agx-orin/time_server.sh check           # any 
 
 To see the MIB syncing: `sudo chronyc clients` lists 192.168.4.1, with an NTP count that grows every 15 s, and the
 MIB logs `System clock synced to snorlax.local` once, at its first sync.
+
+## Battery log
+
+The MIB publishes the chair battery's voltage on `/base/battery_state` (`sensor_msgs/BatteryState`, 2 Hz, while the
+chair is on; RAMMP-mib-fw#91). Two pieces on this host keep it, outside sheppy, so they run whether or not a stack is
+up:
+
+```bash
+december_2026/config/hosts/jetson-agx-orin/battery_log.sh install        # once per robot set, and after a pull that touches it
+sudo december_2026/config/hosts/jetson-agx-orin/battery_publish.sh install
+december_2026/config/hosts/jetson-agx-orin/battery_log.sh check          # any time: ok/FAIL per piece, with the fix
+december_2026/config/hosts/jetson-agx-orin/battery_publish.sh check
+```
+
+- `battery_log.sh` starts the `rammp-battery-log` container (`--restart unless-stopped`) on the recorder node's image
+  and DDS config. It runs `scripts/battery_logger.py`, which appends every sample to
+  `/home/snorlax/rammp_bags/battery/<YYYY-MM-DD>.csv`, one file per calendar day in this host's time zone. Columns:
+  `time_local` (ISO 8601, with the UTC offset), `unix_s`, `mib_stamp_s` (the MIB's clock, synced to this host by the
+  time server above) and `voltage_v`. Each line is flushed, and the file fsynced every 5 s, because switching the chair
+  off can take this host down with it. About 12 MB per day of chair-on time. `check` also says when the last sample
+  arrived; none for a while just means the MIB is off.
+- `battery_publish.sh` turns the logs into `scripts/battery_report.py`'s page and pushes it to rammp-org.github.io's
+  `main` as `website/public/battery/index.html`: <https://rammp-org.github.io/battery/>. A systemd timer tries 10 min
+  after boot and then hourly, and stops for the day after the first push that goes through, so the page is updated
+  once a day, the first time the chair's Jetson is on and online. `run` publishes now (`FORCE=1` to publish again the
+  same day).
+- `install` makes an SSH key for the push (`~/.ssh/rammp_battery_publish_ed25519`) and prints its public half. An org
+  admin adds it once to rammp-org.github.io as a deploy key with write access; it can push to that repo and nothing
+  else. `check` asks GitHub whether the key is in place.
+- The page is public: it shows each run's start and end time and the hours on per day.
+
+To read the logs anywhere else, copy them off and point the report at them, any number of days and copies at once:
+
+```bash
+uv run scripts/battery_report.py ~/battery_logs/ -o battery.html --runs-csv runs.csv
+```
+
+A run is a stretch of samples no more than 120 s apart (the chair being on). The report gives the number of runs, mean,
+median and longest run time, total on time, the mean voltage drop per hour, the lowest voltage, and each run's voltage
+on its own chart.

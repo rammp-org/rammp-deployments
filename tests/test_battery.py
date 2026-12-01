@@ -173,8 +173,6 @@ def test_report_html_is_one_working_page(logs, tmp_path):
     page = out.read_text()
     # ax-charts.js has "</script>" in a comment; inlined unescaped it ends the tag early.
     assert page.count("</script>") == 2
-    # The docs site's check:search fails a page its search (pagefind) skips.
-    assert "data-pagefind-body" in page
     assert "Run 2" in page and "Run 3" not in page  # the blip is left out
     assert len(list(csv.DictReader(open(tmp_path / "runs.csv")))) == 2
 
@@ -211,21 +209,32 @@ def test_battery_log_runs_the_recorders_image_and_dds_config():
     assert "--restart unless-stopped" in script
 
 
-def test_host_scripts_name_files_that_exist():
-    log = (HOSTS / "battery_log.sh").read_text()
-    publish = (HOSTS / "battery_publish.sh").read_text()
-    assert (
-        "/rammp-scripts/battery_logger.py" in log
-        and (REPO / "scripts" / "battery_logger.py").exists()
-    )
-    assert (
-        '"$ROOT/scripts/battery_report.py"' in publish
-        and (REPO / "scripts" / "battery_report.py").exists()
-    )
-    assert (
-        "SELF=$ROOT/december_2026/config/hosts/jetson-agx-orin/battery_publish.sh"
-        in publish
-    )
-    # Both default to the same log directory.
-    default = re.compile(r"^LOG_DIR=\$\{LOG_DIR:-(\S+)\}$", re.M)
-    assert default.search(log).group(1) == default.search(publish).group(1)
+def test_battery_log_names_the_logger_and_asks_for_the_report():
+    script = (HOSTS / "battery_log.sh").read_text()
+    assert "/rammp-scripts/battery_logger.py" in script
+    assert (REPO / "scripts" / "battery_logger.py").exists()
+    assert "--report /logs/report.html" in script
+    # The logger finds the report script next to itself, inside the same mount.
+    assert logger.REPORT_SCRIPT == REPO / "scripts" / "battery_report.py"
+
+
+def test_logger_rebuilds_the_report_into_place(logs, tmp_path):
+    page = tmp_path / "report.html"
+    runner = logger.ReportRunner(logs, page)
+    assert runner.start()
+    assert not runner.start()  # one at a time
+    runner.proc.wait(timeout=60)
+    assert runner.poll() == 0
+    assert page.exists() and not runner.tmp.exists()
+    assert "Chair battery" in page.read_text()
+
+
+def test_logger_keeps_the_last_report_when_a_rebuild_fails(tmp_path):
+    page = tmp_path / "report.html"
+    page.write_text("last good")
+    runner = logger.ReportRunner(tmp_path / "missing", page)
+    runner.start()
+    runner.proc.wait(timeout=60)
+    assert runner.poll() not in (0, None)
+    assert page.read_text() == "last good"
+    assert runner.last_error

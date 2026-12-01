@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Append the chair battery's voltage to one CSV per calendar day.
 
-    python3 battery_logger.py --dir /logs
+    python3 battery_logger.py --dir /logs [--report /logs/report.html]
 
 Subscribes to the MIB's /base/battery_state (sensor_msgs/BatteryState, RAMMP-mib-fw#91) and appends
 every sample to <dir>/<YYYY-MM-DD>.csv, the day in this host's local time. Runs on the Jetson inside
@@ -16,6 +16,10 @@ Columns:
 
 A file gets the header when it is created. Every line is flushed, and the file is fsynced every
 FSYNC_INTERVAL_S: turning the chair off can take this host's power with it.
+
+With --report, it also rebuilds battery_report.py's page from every log in --dir at start and every
+--report-every seconds, in a child process so a slow report never holds up a sample. The page is
+written next to its final name and renamed into place, so a reader never sees half of one.
 """
 
 from __future__ import annotations
@@ -23,13 +27,16 @@ from __future__ import annotations
 import argparse
 import os
 import signal
+import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
 
 COLUMNS = ("time_local", "unix_s", "mib_stamp_s", "voltage_v")
 FSYNC_INTERVAL_S = 5.0
+REPORT_EVERY_S = 3600.0
 TOPIC = "/base/battery_state"
+REPORT_SCRIPT = Path(__file__).resolve().with_name("battery_report.py")
 
 
 def day_path(log_dir: Path, when: datetime) -> Path:
@@ -80,12 +87,60 @@ class DayFiles:
             self.path = None
 
 
+class ReportRunner:
+    """Rebuilds the report in a child process, one at a time."""
+
+    def __init__(self, log_dir: Path, report: Path):
+        self.log_dir = log_dir
+        self.report = report
+        self.tmp = report.with_name(report.name + ".tmp")
+        self.proc: subprocess.Popen | None = None
+        self.last_error = ""
+
+    def start(self) -> bool:
+        """Start a rebuild unless one is running. False if one was."""
+        if self.proc is not None and self.poll() is None:
+            return False
+        self.proc = subprocess.Popen(
+            [
+                sys.executable,
+                str(REPORT_SCRIPT),
+                str(self.log_dir),
+                "-o",
+                str(self.tmp),
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        return True
+
+    def poll(self) -> int | None:
+        """The finished rebuild's exit code (its page moved into place on 0), or None while it runs
+        or when none has been started."""
+        if self.proc is None or self.proc.poll() is None:
+            return None
+        code = self.proc.returncode
+        if code == 0:
+            os.replace(self.tmp, self.report)
+        self.last_error = "" if code == 0 else (self.proc.stderr.read() or "").strip()
+        self.proc.stderr.close()
+        self.proc = None
+        return code
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
         "--dir", type=Path, required=True, help="where the daily CSVs go"
     )
     parser.add_argument("--topic", default=TOPIC)
+    parser.add_argument(
+        "--report", type=Path, help="rebuild battery_report.py's page here"
+    )
+    parser.add_argument(
+        "--report-every", type=float, default=REPORT_EVERY_S, help="seconds"
+    )
     args = parser.parse_args()
     args.dir.mkdir(parents=True, exist_ok=True)
 
@@ -119,6 +174,20 @@ def main() -> int:
     )
     node.create_subscription(BatteryState, args.topic, on_sample, qos)
     node.get_logger().info(f"logging {args.topic} to {args.dir}/<date>.csv")
+    if args.report:
+        runner = ReportRunner(args.dir, args.report)
+        log = node.get_logger()
+
+        def check_report() -> None:
+            code = runner.poll()
+            if code == 0:
+                log.info(f"report rebuilt: {args.report}")
+            elif code is not None:
+                log.error(f"report failed ({code}): {runner.last_error[-500:]}")
+
+        runner.start()
+        node.create_timer(args.report_every, runner.start)
+        node.create_timer(10.0, check_report)
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):

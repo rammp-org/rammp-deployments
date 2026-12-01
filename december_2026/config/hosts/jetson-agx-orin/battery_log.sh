@@ -1,6 +1,7 @@
 #!/bin/bash
 # Battery log: a container on this host, outside sheppy, that appends the MIB's /base/battery_state to one CSV per
-# calendar day for as long as this host is on. README.md next to this file has the columns and how to read them.
+# calendar day for as long as this host is on, and rebuilds the report on them (report.html, in the same directory) at
+# start and hourly. README.md next to this file has the columns and how to read them.
 #
 #   ./battery_log.sh install   (re)create the logger container; run again after a pull that touches it
 #   ./battery_log.sh check     report each piece; exit 1 if any is off
@@ -44,6 +45,11 @@ check() {
   else
     echo "ok    sampling: last line ${age} s ago, $(($(wc -l <"$LOG_DIR/$(date +%F).csv") - 1)) today"
   fi
+  if [ -f "$LOG_DIR/report.html" ]; then
+    echo "info  report: $LOG_DIR/report.html, rebuilt $(date -r "$LOG_DIR/report.html" '+%F %H:%M') (hourly)"
+  else
+    echo "info  no report yet: the first is built when the container starts; see docker logs $NAME"
+  fi
   return $bad
 }
 
@@ -70,7 +76,7 @@ install_() {
     -v "$ROOT/scripts":/rammp-scripts:ro \
     -v /etc/localtime:/etc/localtime:ro \
     -v "$LOG_DIR":/logs \
-    "$IMAGE" python3 /rammp-scripts/battery_logger.py --dir /logs >/dev/null || return 1
+    "$IMAGE" python3 /rammp-scripts/battery_logger.py --dir /logs --report /logs/report.html >/dev/null || return 1
   sleep 5
   check
 }
@@ -84,5 +90,5 @@ case "${1:-}" in
   install) install_ ;;
   check) check ;;
   undo) undo ;;
-  *) sed -n 2,11p "$0"; exit 2 ;;
+  *) sed -n 2,12p "$0"; exit 2 ;;
 esac

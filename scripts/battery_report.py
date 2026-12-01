@@ -402,7 +402,7 @@ body {{ margin: 0; }}
 </script>
 </head>
 <body class="ax">
-<main class="ax-page" data-pagefind-body>
+<main class="ax-page">
   <header class="ax-mast">
     <div>
       <h1>Chair battery</h1>

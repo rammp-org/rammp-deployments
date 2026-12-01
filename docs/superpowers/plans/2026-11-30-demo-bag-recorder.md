@@ -29,15 +29,17 @@
 - A regex the Python test accepts but rosbag2's std::regex reads differently. Task 3 checks the live topic list in the recorded bag against the test's expected topics.
 - `everything` quietly picking up some other large topic (e.g. an overlay image). Task 3 lists per-topic message counts and total size after 60 s.
 
----
+______________________________________________________________________
 
 ### Task 1: The arm publishes the observer residual
 
 **Files:**
+
 - Modify: `december_2026/sheppy-manifest.yaml` (the `kinova_gen3_driver_nightly` alternative of node `arm`, params at ~line 559, publishes at ~line 567)
 - Test: `tests/test_manifest.py`
 
 **Interfaces:**
+
 - Produces: topic `/contact_monitor/residual` (`sensor_msgs/JointState`, effort = r in N·m, 50 Hz) in that alternative's `publishes`.
 
 - [ ] **Step 1: Write the failing test**
@@ -72,10 +74,12 @@ Run: `uv run --with pytest==8.3.4 --with pyyaml==6.0.2 pytest tests -q` and `$(h
 ### Task 2: The `recorder` node
 
 **Files:**
+
 - Modify: `december_2026/sheppy-manifest.yaml` (new node after `foxglove`, ~line 420)
 - Test: `tests/test_manifest.py`
 
 **Interfaces:**
+
 - Consumes: `_alternative(node_name, alt_id) -> dict` from Task 1.
 - Produces: node `recorder`, `select: single`, alternatives `force` and `everything`, both `kind: docker`.
 

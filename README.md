@@ -101,6 +101,7 @@ uv run scripts/oak_d_config.py   december_2026/config/robots/flatbot   # the OAK
 uv run scripts/set_robot.py      december_2026/config/robots/flatbot   # makes flatbot this host's robot
 sudo december_2026/config/hosts/jetson-agx-orin/tuning.sh install       # arm-link host tuning
 sudo december_2026/config/hosts/jetson-agx-orin/time_server.sh install  # NTP for the MIB
+sudo december_2026/config/hosts/jetson-agx-orin/battery_log.sh install  # the battery log and its report (README there)
 ```
 
 `set_robot.py` is required on every host: the arm, `arm_state_publisher`, `static_tf`, the nightly

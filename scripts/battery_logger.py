@@ -4,9 +4,9 @@
     python3 battery_logger.py --dir /logs [--report /logs/report.html]
 
 Subscribes to the MIB's /base/battery_state (sensor_msgs/BatteryState, RAMMP-mib-fw#91) and appends
-every sample to <dir>/<YYYY-MM-DD>.csv, the day in this host's local time. Runs on the Jetson inside
-the rammp-tools image, started and kept running by
-december_2026/config/hosts/jetson-agx-orin/battery_log.sh; scripts/battery_report.py reads the files.
+every sample to <dir>/<YYYY-MM-DD>.csv, the day in this host's local time. Runs on the Jetson's own
+ROS 2 as a systemd service, which december_2026/config/hosts/jetson-agx-orin/battery_log.sh installs;
+scripts/battery_report.py reads the files.
 
 Columns:
   time_local    when this host received the sample, ISO 8601 with the UTC offset
@@ -162,7 +162,7 @@ def main() -> int:
     def stop(*_: object) -> None:
         raise KeyboardInterrupt
 
-    # docker stop sends SIGINT (battery_log.sh sets --stop-signal); SIGTERM too, to be safe.
+    # systemd stops it with SIGINT (battery_log.sh sets KillSignal); SIGTERM too, to be safe.
     signal.signal(signal.SIGTERM, stop)
     rclpy.init()
     node = rclpy.create_node("battery_logger")

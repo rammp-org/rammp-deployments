@@ -86,16 +86,21 @@ MIB logs `System clock synced to snorlax.local` once, at its first sync.
 ## Battery log
 
 The MIB publishes the chair battery's voltage on `/base/battery_state` (`sensor_msgs/BatteryState`, 2 Hz, while the
-chair is on; RAMMP-mib-fw#91). `battery_log.sh` keeps it, outside sheppy, so it runs whether or not a stack is up:
+chair is on; RAMMP-mib-fw#91). `battery_log.sh` keeps it with a systemd service on this host, outside sheppy, so it
+runs whenever the host is on, stack or no stack:
 
 ```bash
-december_2026/config/hosts/jetson-agx-orin/battery_log.sh install   # once per robot set, and after a pull that touches it
-december_2026/config/hosts/jetson-agx-orin/battery_log.sh check     # any time: ok/FAIL per piece, with the fix
+sudo december_2026/config/hosts/jetson-agx-orin/battery_log.sh install   # once per robot set, and after a pull that touches it
+december_2026/config/hosts/jetson-agx-orin/battery_log.sh check          # any time: ok/FAIL per piece, with the fix
 ```
 
-- It starts the `rammp-battery-log` container (`--restart unless-stopped`) on the recorder node's image and DDS
-  config. The container runs `scripts/battery_logger.py`, which appends every sample to
-  `/home/snorlax/rammp_bags/battery/<YYYY-MM-DD>.csv`, one file per calendar day in this host's time zone.
+- The `rammp-battery-log` service runs `scripts/battery_logger.py` on this host's ROS 2 (`/opt/ros/humble`: rclpy,
+  `sensor_msgs`, `rmw_cyclonedds_cpp`), as the user that ran `sudo`. It restarts on a crash, and starts at boot.
+- It joins the fleet's DDS the way the containers do. `config/dds/cyclonedds-host.xml` holds the settings the rammp
+  images carry in `/etc/cyclonedds/config.xml`, and the robot's `cyclonedds.xml` names the NIC. The service reads the
+  robot through `config/robots/current`, so it follows `set_robot.py` on its next restart.
+- It appends every sample to `/home/snorlax/rammp_bags/battery/<YYYY-MM-DD>.csv`, one file per calendar day in this
+  host's time zone.
 - Columns: `time_local` (ISO 8601, with the UTC offset), `unix_s`, `mib_stamp_s` (the MIB's clock, synced to this host
   by the time server above) and `voltage_v`.
 - Each line is flushed, and the file fsynced every 5 s, because switching the chair off can take this host down with
@@ -104,7 +109,7 @@ december_2026/config/hosts/jetson-agx-orin/battery_log.sh check     # any time: 
   `/home/snorlax/rammp_bags/battery/report.html`. It runs in a child process, so a slow rebuild never costs a sample,
   and the page is renamed into place, so it's never half written.
 - `check` says when the last sample arrived and when the report was rebuilt. No samples for a while just means the MIB
-  is off.
+  is off. `journalctl -u rammp-battery-log` has the logger's own log.
 
 The report works on any copy of the logs too, any number of days and copies at once:
 

@@ -1,22 +1,23 @@
 #!/bin/bash
-# Battery log: a container on this host, outside sheppy, that appends the MIB's /base/battery_state to one CSV per
-# calendar day for as long as this host is on, and rebuilds the report on them (report.html, in the same directory) at
-# start and hourly. README.md next to this file has the columns and how to read them.
+# Battery log: a systemd service on this host, outside sheppy, that appends the MIB's /base/battery_state to one CSV
+# per calendar day for as long as this host is on, and rebuilds the report on them (report.html, in the same
+# directory) at start and hourly. README.md next to this file has the columns and how to read them.
 #
-#   ./battery_log.sh install   (re)create the logger container; run again after a pull that touches it
-#   ./battery_log.sh check     report each piece; exit 1 if any is off
-#   ./battery_log.sh undo      remove the container (the logs stay)
+#   sudo ./battery_log.sh install   install and start the service; run again after a pull that touches it
+#        ./battery_log.sh check     report each piece; exit 1 if any is off
+#   sudo ./battery_log.sh undo      remove the service (the logs stay)
 #
-# Needs docker without sudo (the user that runs sheppy is in the docker group) and this host's robot set
-# (scripts/set_robot.py): the logger joins the fleet's DDS the way the recorder node does. Override LOG_DIR= to log
-# elsewhere.
+# Runs on this host's ROS 2 (/opt/ros/$ROS_DISTRO, rclpy and rmw_cyclonedds_cpp), as the user that runs sudo, and joins
+# the fleet's DDS with config/dds/cyclonedds-host.xml plus this host's robot (scripts/set_robot.py). Override LOG_DIR=
+# to log elsewhere.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 LOG_DIR=${LOG_DIR:-/home/snorlax/rammp_bags/battery}
-NAME=rammp-battery-log
-# The recorder node's image (sheppy-manifest.yaml, recorder): ROS 2 with sensor_msgs and the fleet's Cyclone config.
-# tests/test_battery_log.py keeps the two the same.
-IMAGE=ghcr.io/rammp-org/rammp-tools/foxglove:0.3.1
+ROS_DISTRO=${ROS_DISTRO:-humble}
+UNIT=rammp-battery-log
+RUN_USER=${SUDO_USER:-$(id -un)}
+HOST_DDS=$ROOT/december_2026/config/dds/cyclonedds-host.xml
+# Through the link, not its target: the service follows set_robot.py on its next restart.
 ROBOT_DDS=$ROOT/december_2026/config/robots/current/cyclonedds.xml
 
 # Seconds since the newest line of today's file was written, or empty if there is no file yet.
@@ -26,64 +27,84 @@ latest_age() {
   [ -s "$f" ] && echo $(($(date +%s) - $(stat -c %Y "$f")))
 }
 
+# Whether the service's user can write the logs (from install, which runs as root, or from check, as that user).
+writable() { if [ "$(id -u)" = 0 ]; then sudo -u "$RUN_USER" test -w "$LOG_DIR"; else test -w "$LOG_DIR"; fi; }
+
+ros_ok() { bash -c "source /opt/ros/$ROS_DISTRO/setup.bash && python3 -c 'import rclpy, sensor_msgs.msg'" 2>/dev/null; }
+
 check() {
   local bad=0 age
   ok() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1 -- fix: $3"; bad=1; fi; }
-  ok "$NAME container running" "[ \"\$(docker inspect -f '{{.State.Running}}' $NAME 2>/dev/null)\" = true ]" \
-    "$0 install, then docker logs $NAME"
-  ok "restarts with docker (boot, crash)" \
-    "[ \"\$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' $NAME 2>/dev/null)\" = unless-stopped ]" \
-    "$0 install"
-  ok "runs $IMAGE" "[ \"\$(docker inspect -f '{{.Config.Image}}' $NAME 2>/dev/null)\" = $IMAGE ]" "$0 install"
-  ok "$LOG_DIR writable by uid 1000 (the container's user)" \
-    "[ \"\$(stat -c %u \"$LOG_DIR\" 2>/dev/null)\" = 1000 ]" "sudo chown 1000:1000 $LOG_DIR"
+  ok "ROS 2 $ROS_DISTRO with rclpy and sensor_msgs" ros_ok "sudo apt install ros-$ROS_DISTRO-ros-base"
+  ok "rmw_cyclonedds_cpp" "[ -e /opt/ros/$ROS_DISTRO/lib/librmw_cyclonedds_cpp.so ]" \
+    "sudo apt install ros-$ROS_DISTRO-rmw-cyclonedds-cpp"
+  ok "robot set ($ROBOT_DDS)" "[ -f '$ROBOT_DDS' ]" "uv run scripts/set_robot.py <robot dir>"
+  ok "$UNIT running, and enabled at boot" "systemctl is-active -q $UNIT && systemctl is-enabled -q $UNIT" \
+    "sudo $0 install, then journalctl -u $UNIT"
+  ok "$LOG_DIR writable by $RUN_USER" writable "sudo chown $RUN_USER: $LOG_DIR"
   age=$(latest_age)
   if [ -z "$age" ]; then
     echo "info  no samples today in $LOG_DIR -- normal if the MIB has been off all day"
   elif [ "$age" -gt 30 ]; then
-    echo "info  last sample ${age} s ago -- normal if the MIB is off; otherwise see docker logs $NAME"
+    echo "info  last sample ${age} s ago -- normal if the MIB is off; otherwise see journalctl -u $UNIT"
   else
     echo "ok    sampling: last line ${age} s ago, $(($(wc -l <"$LOG_DIR/$(date +%F).csv") - 1)) today"
   fi
   if [ -f "$LOG_DIR/report.html" ]; then
     echo "info  report: $LOG_DIR/report.html, rebuilt $(date -r "$LOG_DIR/report.html" '+%F %H:%M') (hourly)"
   else
-    echo "info  no report yet: the first is built when the container starts; see docker logs $NAME"
+    echo "info  no report yet: the first is built when the service starts; see journalctl -u $UNIT"
   fi
   return $bad
 }
 
 install_() {
+  if [ "$(id -u)" != 0 ] || [ -z "${SUDO_USER:-}" ]; then
+    echo "run with sudo from the user that runs sheppy: the service runs as them" >&2
+    return 1
+  fi
+  if ! ros_ok; then
+    echo "FAIL  no ROS 2 $ROS_DISTRO with rclpy here -- fix: sudo apt install ros-$ROS_DISTRO-ros-base" >&2
+    return 1
+  fi
   if [ ! -f "$ROBOT_DDS" ]; then
     echo "FAIL  no robot set on this host ($ROBOT_DDS) -- fix: uv run scripts/set_robot.py <robot dir>" >&2
     return 1
   fi
-  mkdir -p "$LOG_DIR" || return 1
-  if [ "$(stat -c %u "$LOG_DIR")" != 1000 ]; then
-    echo "FAIL  $LOG_DIR is not owned by uid 1000 -- fix: sudo chown 1000:1000 $LOG_DIR" >&2
-    return 1
-  fi
-  docker pull -q "$IMAGE" >/dev/null || echo "warn  could not pull $IMAGE; using the cached image"
-  docker rm -f "$NAME" >/dev/null 2>&1
-  # The scripts directory, not the file: a git pull replaces the file's inode, and a file mount would keep the old one.
-  # /etc/localtime makes the container's calendar day this host's. --stop-signal: SIGINT closes the day's file.
-  docker run -d --name "$NAME" --restart unless-stopped \
-    --network host --ipc host --user 1000:1000 --stop-signal SIGINT \
-    --log-opt max-size=1m --log-opt max-file=2 \
-    -e HOME=/tmp -e ROS_DOMAIN_ID=0 \
-    -e CYCLONEDDS_URI=file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml \
-    -v "$ROBOT_DDS":/etc/cyclonedds/robot.xml:ro \
-    -v "$ROOT/scripts":/rammp-scripts:ro \
-    -v /etc/localtime:/etc/localtime:ro \
-    -v "$LOG_DIR":/logs \
-    "$IMAGE" python3 /rammp-scripts/battery_logger.py --dir /logs --report /logs/report.html >/dev/null || return 1
+  sudo -u "$RUN_USER" mkdir -p "$LOG_DIR" || return 1
+  cat >/etc/systemd/system/$UNIT.service <<EOF
+# Written by battery_log.sh install (rammp-deployments config/hosts/jetson-agx-orin).
+[Unit]
+Description=Log the chair battery (/base/battery_state) to one CSV per day, and its report
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=$RUN_USER
+Environment=ROS_DOMAIN_ID=0
+Environment=RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+Environment=CYCLONEDDS_URI=file://$HOST_DDS,file://$ROBOT_DDS
+ExecStart=/bin/bash -c 'source /opt/ros/$ROS_DISTRO/setup.bash && exec python3 $ROOT/scripts/battery_logger.py --dir $LOG_DIR --report $LOG_DIR/report.html'
+# SIGINT closes the day's file; a crash or a missing NIC at boot (eno1) retries.
+KillSignal=SIGINT
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable -q $UNIT
+  systemctl restart $UNIT
   sleep 5
   check
 }
 
 undo() {
-  docker rm -f "$NAME" >/dev/null 2>&1
-  echo "removed $NAME; left in place: $LOG_DIR"
+  systemctl disable -q --now $UNIT 2>/dev/null
+  rm -f /etc/systemd/system/$UNIT.service
+  systemctl daemon-reload
+  echo "removed $UNIT; left in place: $LOG_DIR"
 }
 
 case "${1:-}" in

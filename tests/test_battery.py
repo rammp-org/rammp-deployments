@@ -2,8 +2,7 @@
 
     uv run --with pytest==8.3.4 --with pyyaml==6.0.2 pytest tests/test_battery.py -q
 
-No ROS and no docker: battery_logger.py imports rclpy only in main(), and the host scripts are
-checked as text against the manifest they must agree with.
+No ROS: battery_logger.py imports rclpy only in main(), and the host script is checked as text.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
-import yaml
 
 from conftest import load_script
 
@@ -192,29 +190,36 @@ def test_nice_ticks_cover_the_range():
 # ------------------------------------------------------------------ host scripts
 
 
-def recorder_container() -> dict:
-    manifest = yaml.safe_load(
-        (REPO / "december_2026" / "sheppy-manifest.yaml").read_text()
+def test_battery_log_is_a_host_service_on_the_fleets_dds():
+    script = (HOSTS / "battery_log.sh").read_text()
+    assert "docker" not in script
+    assert "Environment=RMW_IMPLEMENTATION=rmw_cyclonedds_cpp" in script
+    assert "Environment=CYCLONEDDS_URI=file://$HOST_DDS,file://$ROBOT_DDS" in script
+    assert "HOST_DDS=$ROOT/december_2026/config/dds/cyclonedds-host.xml" in script
+    assert (
+        "ROBOT_DDS=$ROOT/december_2026/config/robots/current/cyclonedds.xml" in script
     )
-    recorder = next(n for n in manifest["nodes"] if n["name"] == "recorder")
-    return next(a for a in recorder["alternatives"] if a["id"] == "force")["container"]
+    assert "Restart=always" in script and "KillSignal=SIGINT" in script
 
 
-def test_battery_log_runs_the_recorders_image_and_dds_config():
+def test_host_dds_config_is_the_images_and_names_no_interface():
+    xml = (
+        REPO / "december_2026" / "config" / "dds" / "cyclonedds-host.xml"
+    ).read_text()
+    body = re.sub(r"<!--.*?-->", "", xml, flags=re.S)
+    assert "<AllowMulticast>spdp</AllowMulticast>" in body
+    assert "<ParticipantIndex>none</ParticipantIndex>" in body
+    assert "NetworkInterface" not in body  # the robot's file names it
+
+
+def test_battery_log_runs_the_logger_with_the_report():
     script = (HOSTS / "battery_log.sh").read_text()
-    recorder = recorder_container()
-    assert re.search(r"^IMAGE=(\S+)$", script, re.M).group(1) == recorder["image"]
-    assert f"CYCLONEDDS_URI={recorder['environment']['CYCLONEDDS_URI']}" in script
-    assert "/etc/cyclonedds/robot.xml:ro" in script
-    assert "--restart unless-stopped" in script
-
-
-def test_battery_log_names_the_logger_and_asks_for_the_report():
-    script = (HOSTS / "battery_log.sh").read_text()
-    assert "/rammp-scripts/battery_logger.py" in script
+    assert (
+        "exec python3 $ROOT/scripts/battery_logger.py --dir $LOG_DIR --report $LOG_DIR/report.html"
+        in script
+    )
     assert (REPO / "scripts" / "battery_logger.py").exists()
-    assert "--report /logs/report.html" in script
-    # The logger finds the report script next to itself, inside the same mount.
+    # The logger finds the report script next to itself.
     assert logger.REPORT_SCRIPT == REPO / "scripts" / "battery_report.py"
 
 

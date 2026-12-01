@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  For a ROS 2 process that runs on a robot host rather than in a container (battery_log.sh's logger):
+  the settings rammp images carry in /etc/cyclonedds/config.xml (rammp-tools/foxglove:0.3.1), so the
+  process joins the fleet the way the nodes do. Like those, it names no interface: layer the robot's
+  config/robots/<robot>/cyclonedds.xml after it in CYCLONEDDS_URI for that.
+-->
+<CycloneDDS xmlns="https://cdds.io/config">
+  <Domain id="any">
+    <General>
+      <!-- Multicast for participant discovery only; user data goes unicast. -->
+      <AllowMulticast>spdp</AllowMulticast>
+    </General>
+    <Discovery>
+      <!-- No participant index: any number of processes per host. -->
+      <ParticipantIndex>none</ParticipantIndex>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

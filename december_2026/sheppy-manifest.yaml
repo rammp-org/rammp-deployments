@@ -1415,6 +1415,25 @@ nodes:
         command: "cd /opt/rammp/ui/latest && LD_LIBRARY_PATH=/opt/rammp/ui/vulkan-loader DISPLAY=:0 XAUTHORITY=${XAUTHORITY:-/run/user/$(id -u)/gdm/Xauthority} exec ./RammpUI-Arm64.sh '-ExecCmds=t.MaxFPS 24'"
         publishes: []
         subscribes: []
+      # The same build without the desktop (touch works better with no GNOME in
+      # between), for a host that boots to a text console (`systemctl
+      # set-default multi-user.target`) and lets X start over ssh
+      # (/etc/X11/Xwrapper.config: allowed_users=anybody, needs_root_rights=yes;
+      # rammp-ui README, "A session without the desktop"). rammpui-x.sh, in
+      # every rammp-ui build from test-main-8ad5a7a on, starts its own X server
+      # on :0 (vt7) with only RammpUI in it; quitting the UI ends it. It refuses
+      # to start while another X server runs, so not with the desktop up.
+      # RAMMP_ROTATE=left: snorlax's screen, as GNOME had it. The touchscreen
+      # (ILITEK ILITEK-TP) already reports in that orientation and needs no
+      # mapping; rammpui-x.sh maps only inputs named "touch", so leave
+      # RAMMP_TOUCH unset (mapped, touches land 90 degrees off; snorlax,
+      # 2026-12-01). RAMMP_VULKAN_LOADER_DIR: the launch script puts it first on
+      # LD_LIBRARY_PATH.
+      - id: rammp_ui_bare_x
+        kind: process
+        command: "cd /opt/rammp/ui/latest && RAMMP_ROTATE=left RAMMP_VULKAN_LOADER_DIR=/opt/rammp/ui/vulkan-loader exec ./rammpui-x.sh '-ExecCmds=t.MaxFPS 24'"
+        publishes: []
+        subscribes: []
       # No mock: not a ROS node, nothing in the graph consumes it.
 
   - name: ui_bridge

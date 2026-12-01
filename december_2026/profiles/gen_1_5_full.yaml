@@ -36,7 +36,8 @@ selections:
   sam3: sam3_docker
   # The UI stack: the UI on the chair's screen, the bridge between it and ROS,
   # and the orchestrator that hands out arm/base/UI control to engines.
-  unreal_ui: rammp_ui_latest
+  # Without the desktop: snorlax boots to a text console (manifest: rammp_ui_bare_x).
+  unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge
   orchestrator: orchestrator
 overrides:

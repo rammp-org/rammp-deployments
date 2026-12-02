@@ -39,6 +39,39 @@ selections:
 overrides:
   fridge:
     mount_tilt_deg: 30
+    # The values the hook opens of 2026-12-01 ran with on this chair (four of
+    # four complete opens that started, 34-39 s). Everything else is the
+    # alternative's default.
+    # The look pose: joints the arm goes to before the wrist camera looks at the handle.
+    start_joints_deg: [65.96, -49.42, -122.8, -130.55, 132.09, 104.52, 4.2]
+    # The ARCTIC CHEF fridge in the kitchenette, taped 2026-11-30 and 2026-12-01
+    # (#187 carries the same appliance for fridge_real).
+    handle_centre_to_face_m: 0.081
+    pin_behind_face_m: 0.019
+    hinge_along_door_m: 0.365
+    door_below_handle_m: 0.425
+    support_height_m: 0.4318
+    # The AGX Orin plans and segments more slowly than the defaults assume.
+    open_preflight_s: 72.0
+    sam3_timeout_s: 20.0
+    sam3_frame_keep_s: 8.0
+    arm.plan_timeout_s: 60.0
+    arm.service_call_s: 30.0
+    # The topic the chair's tracker publishes.
+    boxes_topic: /perception/object_detections
+    # Report (do not act on) the pull's grip and door-angle checks, and log timings.
+    open_grip_check: report
+    open_door_angle_check: report
+    open_timing_enabled: true
+    # The live stage view in Foxglove.
+    stage_viz_enabled: true
+    # After a completed pull and back-off the arm returns to the driver's `home`
+    # preset. Needs the armrest model and exact joint goals of #216 and #217.
+    open_hook_home_preset: home
+  wrist_camera:
+    # The wrist camera ran at 10 fps through the arm's puck in those runs.
+    color.i_fps: 10.0
+    depth.i_fps: 10.0
   planner:
     # gen_1_5's own planner config: the chair from its 3D scan and the occupant
     # in every world (config/robots/gen_1_5/curobo/), as in gen_1_5.yaml.

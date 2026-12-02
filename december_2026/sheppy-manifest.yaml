@@ -1491,7 +1491,10 @@ nodes:
           # preset by that name exists.
           ue_preset: "RCPS"
           ue_log_level: "INFO"
-          # Legacy tap path for older UI builds; taps arrive through PollUIEvents at the rate below.
+          # How taps reach the bridge (rammp-UI-bridge#19): "notify" (UE pushes UIEventsJson changes
+          # over the WebSocket) or "poll" (the PollUIEvents loop at ue_ui_event_poll_rate_hz).
+          ue_ui_events_mode: "notify"
+          # Legacy tap path for older UI builds.
           ue_user_input_property_label: "LastUIEventJSON"
           ue_ui_event_poll_rate_hz: 15.0
           connection_publish_period: 1.0

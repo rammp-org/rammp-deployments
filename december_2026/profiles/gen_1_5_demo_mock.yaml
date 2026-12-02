@@ -1,0 +1,36 @@
+# gen_1_5, DEMO, MOCKED: profiles/gen_1_5_demo.yaml with every node that has a mock on its
+# mock, to rehearse the demo's selection without the arm: the real orchestrator and UI bridge,
+# and every engine registering with them (mock:=true: each answers its actions at once and
+# moves nothing). Keep the engine list in step with gen_1_5_demo.yaml.
+#
+#   sheppy up gen_1_5_demo_mock --manifest december_2026/sheppy-manifest.yaml
+#
+# Runs on a workstation, as the manifest's mocks do: the process mocks (cameras, arm, TF) need
+# ROS 2 Humble on the host. It still reads config/robots/current (set_robot.py) for the DDS
+# interface. Not selected, having no mock: the planner and sam3 (services and actions), the
+# object tracker (scene_segmenter_mock publishes /perception/object_detections itself) and
+# unreal_ui (not a ROS node; the bridge retries until one answers). On the robot, add
+# `unreal_ui: rammp_ui_bare_x` and the real cameras and perception to tap real objects.
+#
+# The orchestrator pushes each action's token to the arm's /acquire_control, which arm_mock
+# does not serve: it logs "push skipped" and runs the action anyway.
+description: gen_1_5, DEMO, MOCKED — gen_1_5_demo's orchestrator, UI bridge and engines, with the arm, cameras and engines mocked
+selections:
+  scene_camera: scene_camera_mock
+  wrist_camera: wrist_camera_mock
+  arm: arm_mock
+  arm_state_publisher: arm_state_publisher_mock
+  static_tf: static_tf_mock
+  scene_segmenter: scene_segmenter_mock
+  ui_bridge: ui_bridge
+  orchestrator: orchestrator
+  feeding: feeding_mock
+  drinking: drinking_mock
+  button_press: button_press_mock
+  fridge: fridge_mock
+  grab_container: grab_container_mock
+  microwave: microwave_mock
+  place_container: place_container_mock
+# The mocks take no params (they run `ros2 launch ... mock:=true`, which registers with the
+# orchestrator by default), so there is nothing to override.
+overrides: {}

@@ -1,14 +1,15 @@
-"""The gen_1_5 demo profile: the touchscreen stack with every engine it offers.
+"""The gen_1_5 demo profile and its mocked twin: the touchscreen stack with every engine it offers.
 
     uv run --with pytest==8.3.4 --with pyyaml==6.0.2 pytest tests/test_demo.py -q
 
-sheppy's loader (scripts/validate_manifest.py) checks that it loads; these pin what it can't
+sheppy's loader (scripts/validate_manifest.py) checks that both load; these pin what it can't
 know: that the demo is gen_1_5_full plus engines, that every engine registers with the
-orchestrator, and that the arm enforces arbitration.
+orchestrator, that the arm enforces arbitration, and that the mock selects the same engines.
 """
 
 from __future__ import annotations
 
+import pytest
 import yaml
 
 from test_daily import DECEMBER, alt
@@ -63,3 +64,19 @@ def test_demo_leaves_out_box_opening_while_arbitration_is_enforced():
 def test_demo_never_enables_execute():
     for node_name, params in profile("gen_1_5_demo")["overrides"].items():
         assert not params.get("allow_execute"), node_name
+
+
+@pytest.mark.parametrize("name", ENGINES)
+def test_mock_selects_each_engines_mock(name):
+    assert profile("gen_1_5_demo_mock")["selections"][name] == f"{name}_mock"
+
+
+def test_mock_has_the_demo_engines_and_no_hardware():
+    selections = profile("gen_1_5_demo_mock")["selections"]
+    engines = {n for n in selections if n in ENGINES}
+    assert engines == set(ENGINES)
+    assert selections["arm"] == "arm_mock"
+    for hardware in ("planner", "sam3", "object_tracker", "unreal_ui"):
+        assert hardware not in selections, hardware
+    assert selections["orchestrator"] == "orchestrator"
+    assert selections["ui_bridge"] == "ui_bridge"

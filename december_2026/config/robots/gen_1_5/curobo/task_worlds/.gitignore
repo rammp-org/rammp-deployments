@@ -1,0 +1,4 @@
+# The collision worlds feeding and drinking write here at run time, for the planner to read at
+# /config/robot/curobo/task_worlds (sheppy-manifest.yaml: feeding, drinking). Never committed.
+*
+!.gitignore

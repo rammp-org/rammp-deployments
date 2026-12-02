@@ -1600,7 +1600,8 @@ nodes:
       # Diverges from the fragment: the fleet DDS config and robot interface file (as every docker node here), the
       # image's registry spelled out, and NO planner mount. The fragment has both planners mount
       # /srv/rammp_feeding/config at /feeding because it hands cuRobo its world as a file path; the shared planner is
-      # not changed for one module, so its set_world fails until the module hands worlds over another way.
+      # not changed for one module. Instead the module writes its world into the active robot's
+      # curobo/task_worlds, which the planner already sees through its /config/robot mount (RAMMP_SET below).
       #
       # Attended only, and only on a robot set up per rammp-feeding's docs/porting.md: its site file, captured poses
       # and calibrations in the host's /srv/rammp_feeding/config (owned by uid 1000), which drinking shares.
@@ -1622,18 +1623,26 @@ nodes:
           ipc: host
           user: "1000:1000"
           # State across runs (patterns/storing-state-across-runs): local.yaml, the captured poses, the wrist camera's
-          # measured mount, the scene camera's measured pose and latest reading, the world it hands the planner. The run
-          # record beside it (only with `record` on).
+          # measured mount, the scene camera's measured pose and latest reading. The run record beside it (only with
+          # `record` on).
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /srv/rammp_feeding/config:/config     # the host's folders, owned by uid 1000 (docs/porting.md)
             - /srv/rammp_feeding/runs:/runs
+            # The world it hands the planner (set_world takes a path the PLANNER opens): written here, read by the
+            # planner as /config/robot/curobo/task_worlds/feeding_world.yaml, inside the robot config it already
+            # mounts. The folder is in the repo (its .gitignore), so it exists, owned by the checkout's user.
+            - ./config/robots/current/curobo/task_worlds:/planner_worlds
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
+            # Where that world goes, as the module writes it and as the planner reads it. RAMMP_SET is applied over
+            # the site's local.yaml, and under the `config` param, so a profile's `config` still adds to it.
+            RAMMP_SET: >-
+              planner.world_file=/planner_worlds/feeding_world.yaml,planner.world_file_in_planner=/config/robot/curobo/task_worlds/feeding_world.yaml
           # The node's executable (sheppy appends --ros-args --params-file with the params below)
           command: ["/module_ws/install/rammp_feeding/lib/rammp_feeding/feeding_node"]
         # Per robot, overridable from a profile (docs/interface.md, Parameters). The defaults are the December demo
@@ -1728,17 +1737,22 @@ nodes:
           user: "1000:1000"
           # The state shared with rammp-feeding (patterns/storing-state-across-runs): the site file, the wrist camera's
           # mount, the arm poses (drink_gaze, drink_hold, drink_deliver beside feeding's), the cup this session
-          # (drink_state.json), the world it hands the planner; the run record beside it (only with `record` on).
+          # (drink_state.json); the run record beside it (only with `record` on).
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /srv/rammp_feeding/config:/config     # the host's folders, owned by uid 1000 (rammp-feeding's docs/porting.md)
             - /srv/rammp_feeding/runs:/runs
+            # The world it hands the planner, as feeding's (above): the planner reads it in its /config/robot mount, so
+            # set_world finds it without a planner mount (the "set_world fails" above predates this folder).
+            - ./config/robots/current/curobo/task_worlds:/planner_worlds
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
+            RAMMP_SET: >-
+              planner.world_file=/planner_worlds/drink_world.yaml,planner.world_file_in_planner=/config/robot/curobo/task_worlds/drink_world.yaml
           # The node's executable (sheppy appends --ros-args --params-file with the params below)
           command: ["/module_ws/install/rammp_drinking/lib/rammp_drinking/drinking_node"]
         # Per robot, overridable from a profile (docs/interface.md, Parameters). The default is the December demo robot's

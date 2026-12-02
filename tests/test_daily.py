@@ -180,6 +180,33 @@ def test_eating_engines_share_the_feeding_state(name):
     assert alt(name, EATING[name])["params"]["use_orchestrator"] is True
 
 
+@pytest.mark.parametrize("name", EATING)
+def test_eating_engines_write_their_world_where_the_planner_reads(name):
+    # set_world takes a path the planner opens, and the planner mounts only the
+    # robot's config, at /config/robot: the world goes in its curobo/task_worlds.
+    container = alt(name, EATING[name])["container"]
+    assert (
+        "./config/robots/current/curobo/task_worlds:/planner_worlds"
+        in container["volumes"]
+    )
+    sets = dict(
+        s.split("=", 1) for s in container["environment"]["RAMMP_SET"].split(",")
+    )
+    file = Path(sets["planner.world_file"])
+    assert file.parent == Path("/planner_worlds")
+    assert sets["planner.world_file_in_planner"] == (
+        f"/config/robot/curobo/task_worlds/{file.name}"
+    )
+    planner = alt("planner", daily()["selections"]["planner"])["container"]
+    assert "./config/robots/current:/config/robot:ro" in planner["volumes"]
+
+
+def test_every_robot_has_a_task_worlds_folder():
+    for robot in (DECEMBER / "config" / "robots").iterdir():
+        if robot.is_dir() and not robot.is_symlink():
+            assert (robot / "curobo" / "task_worlds" / ".gitignore").is_file(), robot
+
+
 def test_daily_runs_the_eating_engines_standalone():
     profile = daily()
     for name, alt_id in EATING.items():

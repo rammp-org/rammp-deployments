@@ -1,0 +1,101 @@
+# gen_1_5 (snorlax), DEMO: profiles/gen_1_5_full.yaml (the touchscreen UI, UI bridge and
+# orchestrator) plus the capability engines it offers: the eating tasks (feeding, drinking)
+# and the kitchen engines whose needs this stack meets, every one registered with the
+# orchestrator, and the arm enforcing arbitration so only the engine running an action can
+# move it.
+#
+# Everything else matches gen_1_5_full.yaml; keep the two in step. To switch, `sheppy up` the
+# other profile.
+#
+#   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
+#   scripts/install_ui.sh                                             # once per host, for unreal_ui
+#   sheppy up gen_1_5_demo --manifest december_2026/sheppy-manifest.yaml
+#
+# Attended only: this starts a driver that can move the arm (CONTRIBUTING.md), and feeding and
+# drinking move it as soon as an action is tapped (they have no allow_execute). The kitchen
+# engines come up dry (allow_execute false): flip one in the TUI (`p`) for an attended run.
+# The orchestrator moves nothing itself, but on start and after every action it publishes
+# /reset (the planner clears its world) and a DISABLE on /base/drive_command (the chair drops
+# to IDLE). Before bringing it up, stop anything that would run a second copy: the kitchen-ui
+# tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or orchestrator_node, any
+# `docker run` of an engine, and the `rammp` CLI (rammp-feeding's docs/porting.md).
+#
+# Feeding and drinking need the host set up per rammp-feeding's docs/porting.md first:
+# /srv/rammp_feeding/{config,runs} owned by uid 1000, with local.yaml and the captured poses
+# and calibrations in config/. Their planner worlds go to config/robots/gen_1_5/curobo/task_worlds,
+# which uid 1000 must be able to write.
+#
+# Left out:
+#   box_opening: its run sends the arm no control token, so an arm enforcing arbitration
+#     refuses every goal (NOT_AUTHORIZED; its docs/interface.md). Add `box_opening:
+#     box_opening_dev` only with the arm's arbitration_mode back at disabled.
+#   microwave_place: it locates the oven from /perception/object_detections_3d (object_lifter,
+#     boxer), which this stack's odom3d perception does not publish.
+description: gen_1_5, DEMO — gen_1_5_full plus feeding, drinking and the kitchen engines under the orchestrator, arm arbitration enforced
+selections:
+  scene_camera: oak_d_pro_w_docker
+  # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
+  # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
+  wrist_camera: oak_d_pro_puck_docker
+  foxglove: foxglove_bridge_docker
+  # One generation for all three; see the manifest's `arm` node.
+  arm: kinova_gen3_driver_nightly
+  arm_state_publisher: kinova_gen3_description_nightly
+  planner: curobo_planner_nightly
+  static_tf: static_tf_docker
+  # odom3d tracks rfdetr_tracking's detections; the two run together. Its classes
+  # (classes_tracking.yaml) are the labels the engines are activated by: `food container`
+  # (feeding, grab_container), `drink cup` (drinking), `fridge`, `microwave`, `table`.
+  scene_segmenter: rfdetr_tracking
+  object_tracker: odom3d
+  # Detects and tracks only for clients that ask, through /perception/sam3 services: feeding
+  # and drinking (the bowl, the food, the cup), fridge (the handle).
+  sam3: sam3_docker
+  # The UI stack: the UI on the chair's screen, the bridge between it and ROS,
+  # and the orchestrator that hands out arm/base/UI control to engines.
+  # Without the desktop: snorlax boots to a text console (manifest: rammp_ui_bare_x).
+  unreal_ui: rammp_ui_bare_x
+  ui_bridge: ui_bridge
+  orchestrator: orchestrator
+  # The eating tasks (rammp-org forks of Cornell's engines; see the manifest's nodes).
+  feeding: rammp_feeding_docker
+  drinking: rammp_drinking_docker
+  # The kitchen engines, engines dev, as profiles/daily.yaml runs them.
+  button_press: button_press_dev
+  fridge: fridge_dev
+  grab_container: grab_container_dev
+  microwave: microwave_dev
+  place_container: place_container_dev
+overrides:
+  arm:
+    # The engines hand the arm to each other through the orchestrator: before an action it
+    # pushes that action's token to the driver's /acquire_control (which seizes the arm from
+    # any other owner) and the engine's goals carry it; an untokened goal is refused. Read-only:
+    # takes effect on an arm restart. contact_detection stays the manifest's "observe".
+    arbitration_mode: enforced
+  planner:
+    # gen_1_5's own planner config: the chair from its 3D scan and the occupant
+    # in every world (config/robots/gen_1_5/curobo/), as in gen_1_5.yaml.
+    # `world` must be "": a non-empty one replaces the start-up world the
+    # config names.
+    config: /config/robot/curobo/planner.yaml
+    world: ""
+  object_tracker:
+    # The OAK's depth topic. The scene OAK pairs depth with color on the device and stamps both
+    # with color's stamp, so a tight slop only rejects frames that weren't paired.
+    depth_topic: /scene_camera/depth/image_rect_raw
+    depth_slop_s: 0.005
+    # camera_extrinsic stays [0.0]: the camera comes from TF (transforms/). On gen_1_5 the scene
+    # camera's mount is calibrated on the chair; world.yaml's base_link -> arm_mount is still a
+    # placeholder, estimated from the chair's scan.
+  # Registered with the orchestrator (the alternatives' default, said here because daily.yaml
+  # runs them standalone). Their camera profiles' defaults (oak_d_pro wrist, oak_d_pro_w scene)
+  # are this chair's cameras.
+  feeding:
+    use_orchestrator: true
+  drinking:
+    use_orchestrator: true
+  fridge:
+    mount_tilt_deg: 30  # gen_1_5's arm leans 30 deg forward in its mount
+    # Its run's bag records 3D boxes from here: odom3d's, as nothing publishes boxer's.
+    boxes_topic: /perception/object_detections

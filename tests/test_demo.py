@@ -1,0 +1,65 @@
+"""The gen_1_5 demo profile: the touchscreen stack with every engine it offers.
+
+    uv run --with pytest==8.3.4 --with pyyaml==6.0.2 pytest tests/test_demo.py -q
+
+sheppy's loader (scripts/validate_manifest.py) checks that it loads; these pin what it can't
+know: that the demo is gen_1_5_full plus engines, that every engine registers with the
+orchestrator, and that the arm enforces arbitration.
+"""
+
+from __future__ import annotations
+
+import yaml
+
+from test_daily import DECEMBER, alt
+
+EATING = {"feeding": "rammp_feeding_docker", "drinking": "rammp_drinking_docker"}
+KITCHEN = ("button_press", "fridge", "grab_container", "microwave", "place_container")
+ENGINES = (*EATING, *KITCHEN)
+
+
+def profile(name: str) -> dict:
+    return yaml.safe_load((DECEMBER / "profiles" / f"{name}.yaml").read_text())
+
+
+def test_demo_is_gen_1_5_full_plus_engines():
+    full, demo = profile("gen_1_5_full"), profile("gen_1_5_demo")
+    for node_name, alt_id in full["selections"].items():
+        assert demo["selections"][node_name] == alt_id, node_name
+    extra = set(demo["selections"]) - set(full["selections"])
+    assert extra == set(ENGINES)
+    for node_name, params in full["overrides"].items():
+        assert demo["overrides"][node_name] == params, node_name
+
+
+def test_demo_selects_the_engines_real_alternatives():
+    selections = profile("gen_1_5_demo")["selections"]
+    for name, alt_id in EATING.items():
+        assert selections[name] == alt_id
+    for cap in KITCHEN:
+        assert selections[cap] == f"{cap}_dev"
+
+
+def test_demo_engines_register_with_the_orchestrator():
+    demo = profile("gen_1_5_demo")
+    for name in ENGINES:
+        alt_id = demo["selections"][name]
+        override = demo["overrides"].get(name, {}).get("use_orchestrator")
+        default = alt(name, alt_id)["params"]["use_orchestrator"]
+        assert (default if override is None else override) is True, name
+
+
+def test_demo_arm_enforces_arbitration():
+    demo = profile("gen_1_5_demo")
+    assert demo["selections"]["arm"] == "kinova_gen3_driver_nightly"
+    assert demo["overrides"]["arm"]["arbitration_mode"] == "enforced"
+
+
+def test_demo_leaves_out_box_opening_while_arbitration_is_enforced():
+    # box_opening's goals carry no token; an enforcing arm refuses them all.
+    assert "box_opening" not in profile("gen_1_5_demo")["selections"]
+
+
+def test_demo_never_enables_execute():
+    for node_name, params in profile("gen_1_5_demo")["overrides"].items():
+        assert not params.get("allow_execute"), node_name

@@ -2230,8 +2230,22 @@ nodes:
           open_hook_tilt_deg: 5
           open_grasp_deeper_m: 0.02
           open_hook_lineup_m: 0.08
-          open_hook_lags_deg: [65.0, 70.0, 60.0, 55.0, 45.0]
+          open_hook_lags_deg: [65.0, 60.0, 55.0, 45.0]
           open_hook_home_preset: ""
+          # Before the hook's jaws open, hold the arm at its measured joints in position control: one 0.1 s
+          # trajectory at the joints just measured (no streaming session), sent only when that reading is under
+          # 0.1 s old and no joint is over 3 deg/s. A hold the driver accepts and then fails, or that ends over
+          # 0.2 deg from those joints, stops with the jaws closed (recover with release_only); one rejected before
+          # anything is sent opens the jaws as with false. false: the jaws open under the pull's impedance.
+          # NOT CLEARED FOR USE ON THE ARM: measured in simulation only, and a driver halt during the hold can
+          # command joints cached at the end of the pull while the bar is gripped. Keep false.
+          open_hook_hold_before_release: false
+          # Planning speed (all off: as before). open_swing_checks stretch: the swing's per-pose door checks
+          # that share one door world go to cuRobo as the legs of one request (pose: a request each).
+          # open_fresh_start_frame true: the run's start frame is the first one captured after the goal, not
+          # the camera's last frame of the action before (a 2 s wait for its pose once it is over 10 s old).
+          open_swing_checks: pose
+          open_fresh_start_frame: false
           open_pull_kq: [400.0, 400.0, 400.0, 400.0, 60.0, 60.0, 60.0]
           open_pull_zeta: 1.5
           open_pull_torque_limit: [39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]
@@ -2319,6 +2333,12 @@ nodes:
           chair_back_dir: [1.0, 0.0]
           # go_to_start pose, arm joints J1 through J7 in degrees.
           start_joints_deg: [103.04, -30.7, -169.63, -123.05, 101.64, 110.04, 2.5]
+          # go_to_start chooses the look pose from where the scene camera sees the handle: the wrist camera
+          # look_standoff_m out from it and look_height_m above it, as a joint goal near start_joints_deg.
+          # start_joints_deg when the scene look refuses. false: start_joints_deg always.
+          look_from_scene: false
+          look_standoff_m: 0.45
+          look_height_m: 0.20
           # cuRobo plans every motion against the fridge: the node writes its collision world into
           # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
           # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
@@ -2330,6 +2350,9 @@ nodes:
           planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
           planner_restore_world: world.yaml
           planner_sweep_config: /config/robot/curobo/planner.yaml
+          # planner_poll_s: how often a request to the planner polls for its answer, in seconds (0.002 on the
+          # chair's replay); 0 = arm.poll_s, as before. Motions keep arm.poll_s.
+          planner_poll_s: 0.0
           # How each look measures the door's direction: handle_model (the printed handle's model fit to SAM 3's
           # mask on the depth, as the side grasp's estimator), handle (the bar and its plate), plane (a door-plane
           # fit over the whole image) or square (TESTING ONLY: the door taken as square to the arm).

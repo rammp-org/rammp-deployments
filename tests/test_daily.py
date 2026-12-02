@@ -147,16 +147,17 @@ def test_fridge_real_runs_a_local_tag_daily_never_pulls():
 
 
 # The eating tasks: capability engines outside the engines repo, published to GHCR by the rammp-org
-# forks, so the manifest pins a release (a version tag, not latest) and a PR moves the pin.
+# forks on every merge to main. The manifest follows `:latest` and pulls it at every start, so a new
+# release needs no manifest change.
 EATING = {"feeding": "rammp_feeding_docker", "drinking": "rammp_drinking_docker"}
 
 
 @pytest.mark.parametrize("name", EATING)
-def test_eating_engines_pin_a_release(name):
-    image = alt(name, EATING[name])["container"]["image"]
-    assert re.fullmatch(
-        rf"ghcr\.io/rammp-org/rammp-{name}:\d+\.\d+\.\d+", image
-    ), image
+def test_eating_engines_follow_latest(name):
+    for alt_id in (EATING[name], f"{name}_mock"):
+        container = alt(name, alt_id)["container"]
+        assert container["image"] == f"ghcr.io/rammp-org/rammp-{name}:latest"
+        assert container["pull_policy"] == "prefer_latest"
 
 
 @pytest.mark.parametrize("name", EATING)

@@ -1595,8 +1595,9 @@ nodes:
     description: Robot-assisted feeding -- a capability engine the orchestrator drives, one bite per action
     select: single
     alternatives:
-      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.6.3, debajyotidasgupta/rammp-feeding) for the 2.0
-      # arm generation. A release pin: the module publishes version tags only, so a PR moves the pin when it releases.
+      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.7.2, rammp-org/rammp-feeding) for the 2.0
+      # arm generation. A release pin: the fork publishes to GHCR on each merge to main, tagged with package.xml's
+      # version, so a PR moves the pin to the new version.
       # Diverges from the fragment: the fleet DDS config and robot interface file (as every docker node here), the
       # image's registry spelled out, and NO planner mount. The fragment has both planners mount
       # /srv/rammp_feeding/config at /feeding because it hands cuRobo its world as a file path; the shared planner is
@@ -1617,7 +1618,7 @@ nodes:
       - id: rammp_feeding_docker
         kind: docker
         container:
-          image: docker.io/debajyotidasgupta/rammp-feeding:0.6.3     # Docker Hub, arm64
+          image: ghcr.io/rammp-org/rammp-feeding:0.7.2     # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1670,7 +1671,7 @@ nodes:
       - id: feeding_mock
         kind: docker
         container:
-          image: docker.io/debajyotidasgupta/rammp-feeding:0.6.3
+          image: ghcr.io/rammp-org/rammp-feeding:0.7.2
           network_mode: host
           ipc: host
           volumes:
@@ -1705,8 +1706,8 @@ nodes:
     description: Robot-assisted drinking -- a capability engine the orchestrator drives, one sip per action
     select: single
     alternatives:
-      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.1.4, debajyotidasgupta/rammp-drinking), on
-      # rammp-feeding 0.6.3's image. A release pin, as feeding's. Diverges from the fragment as feeding does (fleet DDS,
+      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.1.6, rammp-org/rammp-drinking), on
+      # rammp-feeding 0.7.2's image. A release pin, as feeding's. Diverges from the fragment as feeding does (fleet DDS,
       # registry spelled out, no planner mount: its drink_world.yaml goes to the planner by file path, so set_world
       # fails until the module changes that). Shares feeding's /srv/rammp_feeding state: one site file, one wrist
       # camera mount, one home pose. Attended only.
@@ -1722,7 +1723,7 @@ nodes:
       - id: rammp_drinking_docker
         kind: docker
         container:
-          image: docker.io/debajyotidasgupta/rammp-drinking:0.1.4     # Docker Hub, arm64 (on rammp-feeding 0.6.3's image)
+          image: ghcr.io/rammp-org/rammp-drinking:0.1.6     # GHCR (the rammp-org fork), arm64 (on rammp-feeding 0.7.2's image)
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1770,7 +1771,7 @@ nodes:
       - id: drinking_mock
         kind: docker
         container:
-          image: docker.io/debajyotidasgupta/rammp-drinking:0.1.4
+          image: ghcr.io/rammp-org/rammp-drinking:0.1.6
           network_mode: host
           ipc: host
           volumes:

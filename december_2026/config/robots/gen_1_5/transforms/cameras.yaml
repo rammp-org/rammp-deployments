@@ -14,16 +14,16 @@
 mounts:
   ros__parameters:
     transforms: [scene_camera, wrist_camera]
-    # Re-aligned 2026-11-30 by eye after the camera shifted again: its depth cloud overlaid on the
-    # wrist camera's (rammp-calibration overlay_calib.py, one arm pose, wrist mount held fixed). Median
-    # depth disagreement over the shared view went 45 -> 15 mm. Was (#209, ChArUco): xyz
-    # [0.1739, -0.6187, 0.3901], quat_xyzw [0.0150, -0.0084, 0.2008, 0.9795]; before that (#177):
-    # xyz [0.151329, -0.571954, 0.391385], quat_xyzw [0.0137645, 0.0170993, 0.2148372, 0.9764032].
+    # Re-aligned to the wrist camera 2026-12-02 (values from the owner). Was (#211, by-eye depth overlay
+    # on the wrist camera's, 2026-11-30): xyz [0.2011, -0.5748, 0.3994], quat_xyzw [0.0259, 0.0105,
+    # 0.1974, 0.9799]; before that (#209, ChArUco): xyz [0.1739, -0.6187, 0.3901], quat_xyzw
+    # [0.0150, -0.0084, 0.2008, 0.9795]; before that (#177): xyz [0.151329, -0.571954, 0.391385],
+    # quat_xyzw [0.0137645, 0.0170993, 0.2148372, 0.9764032].
     scene_camera:
       parent: arm_mount
       child: scene_camera
-      xyz: [0.2011, -0.5748, 0.3994]
-      quat_xyzw: [0.0259, 0.0105, 0.1974, 0.9799]
+      xyz: [0.1946, -0.6378, 0.3914]
+      quat_xyzw: [0.0215, 0.0612, 0.1964, 0.9784]
     wrist_camera:
       parent: arm_end_effector_link
       child: wrist_camera

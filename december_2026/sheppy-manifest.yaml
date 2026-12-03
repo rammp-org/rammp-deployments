@@ -3156,8 +3156,10 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/oxo:/models:ro
-          # The ring detector's YOLO runs on the GPU (the mock has none and needs none).
-          gpus: all
+          # The ring detector's YOLO runs on the GPU (the mock has none and needs none), through JetPack's
+          # NVIDIA runtime, not --gpus: on snorlax `gpus: all` fails at start ("invoking the NVIDIA Container
+          # Runtime Hook directly ... is not supported").
+          runtime: nvidia
         params:
           # false: every goal is a dry run (grab: detect and plan; park: report), whatever it asks.
           # true only for attended runs, someone on the e-stop.

@@ -401,14 +401,16 @@ nodes:
   # <name>_optical_frame, published by the driver) is not attached to the robot.
   #
   # A camera that drops off its GMSL link mid-stream can panic the Jetson when it is restarted (an
-  # NVIDIA capture-driver bug, rammp-org/rammp-suite-software#22), so a crashed fisheye is not
-  # restarted in the same boot: check `python3 gmsl/check.py --links` on the host first.
+  # NVIDIA capture-driver bug, rammp-org/rammp-suite-software#22). The image guards it: a fisheye that
+  # failed after stream-on writes /dev/shm/rammp-gmsl/port<N>.failed and refuses to start again until
+  # the Jetson reboots, so a `sheppy up` that relaunches it gets an exit 1, not a second stream-on.
+  # The marker reaches the next container through `ipc: host`, which these nodes must keep.
   - name: fisheye_front_left
     description: GMSL fisheye, front, left (port 5)
     select: single
     alternatives:
       # Transcribed from rammp-suite-software docker/gmsl/gmsl.yaml (feature/fisheye-bringup-14,
-      # 730fb17). Diverges from it: params set to what was tested on snorlax (30 fps, 1280x800
+      # d173832). Diverges from it: params set to what was tested on snorlax (30 fps, 1280x800
       # JPEG, 12 ms exposure cap: 30 fps per camera, 5-10 ms latency, ~3% of the Jetson for six).
       - id: tevs_gmsl_docker
         kind: docker

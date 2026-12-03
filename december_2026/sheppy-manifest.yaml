@@ -2036,8 +2036,9 @@ nodes:
       # every goal and drive the arm against each other (11-05 on snorlax). Stop any `docker run`
       # fridge container before bringing this up.
       #
-      # allow_execute false makes every goal a dry run (detect, plan, gate; nothing moves). Flip it in
-      # the TUI (`p`) only for an attended run, someone on the e-stop -- never in a profile.
+      # allow_execute is true by default, so the node comes up armed: bring it up only with someone on
+      # the e-stop. Flip it to false in the TUI (`p`) to make every goal a dry run (detect, plan, gate;
+      # nothing moves).
       #
       # Send a goal from december_2026/ on the robot (the image carries the action type):
       #   docker run --rm --network host --ipc host -e ROS_DOMAIN_ID=0 \
@@ -2081,8 +2082,8 @@ nodes:
             - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2257,8 +2258,8 @@ nodes:
             - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2505,8 +2506,8 @@ nodes:
           open_release_back_off_min_m: 0.0
           "arm.sender_id": fridge
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           open_step_through: false
           data_dir: /fridge_data
           # The arm's forward lean in its mount (deg): 0 (dojo) or 30 (flatbot, gen_1_5).
@@ -2719,10 +2720,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE box_opening node: two on the same DDS domain both take every goal. allow_execute false: open_box
-      # is reported unavailable and nothing runs (there is no dry run); flip it in the TUI (`p`) only for an
-      # attended run, someone on the e-stop. The exception is profiles/gen_1_5_full.yaml, the attended
-      # touchscreen setup: it arms box opening at launch (nothing moves until open_box is tapped on the UI).
+      # Run ONE box_opening node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false in
+      # the TUI (`p`) and open_box is reported unavailable and nothing runs (there is no dry run).
       # Send a goal as the fridge node shows, to /box_opening/execute_action with engine_id box_opening (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/.ros/box_opening (its existing state folder on snorlax: reach-zone cache, captures, runs).
       - id: box_opening_dev
@@ -2758,8 +2758,8 @@ nodes:
             - ./config/robots/current:/config/robot:ro
         params:
           # false: open_box is reported unavailable and nothing runs (there is no dry
-          # run). true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # run). Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2954,8 +2954,9 @@ nodes:
       # both cameras and scene_segmenter. The params are flatbot's (mount_rpy_deg pitched 30 deg); on a level
       # mount (dojo) override mount_rpy_deg: [0.0, 0.0, 0.0]. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE button_press node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE button_press node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /button_press/execute_action with engine_id button_press (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/button_press.
       - id: button_press_dev
@@ -2986,8 +2987,8 @@ nodes:
             - /home/snorlax/daily/data/button_press:/button_press_data
         params:
           # false: every action is a dry run (detect, plan, gate; nothing moves) and its result says so.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -3130,8 +3131,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter, and the ring detector's model in /home/snorlax/oxo on the host. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE grab_container node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE grab_container node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /grab_container/execute_action with engine_id grab_container (action
       # ids in the engine's docs). It keeps no data folder on the host.
       - id: grab_container_dev
@@ -3162,8 +3164,8 @@ nodes:
           runtime: nvidia
         params:
           # false: every goal is a dry run (grab: detect and plan; park: report), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -3290,8 +3292,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras, scene_segmenter and object_lifter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE microwave node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE microwave node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /microwave/execute_action with engine_id microwave (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/microwave.
       - id: microwave_dev
@@ -3322,8 +3325,8 @@ nodes:
           runtime: nvidia
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -3468,8 +3471,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and object_lifter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE microwave_place node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE microwave_place node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /microwave_place/execute_action with engine_id microwave_place (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/microwave_place.
       - id: microwave_place_dev
@@ -3503,8 +3507,8 @@ nodes:
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -3732,8 +3736,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # the scene camera and scene_segmenter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE place_container node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE place_container node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /place_container/execute_action with engine_id place_container (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/place_container.
       - id: place_container_dev
@@ -3760,8 +3765,8 @@ nodes:
             - /home/snorlax/daily/data/place_container:/config/place_container
         params:
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true

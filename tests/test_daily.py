@@ -79,9 +79,9 @@ def test_dev_alternatives_run_dev_with_prefer_latest(cap):
 
 
 @pytest.mark.parametrize("cap", ENGINES)
-def test_dev_alternatives_dry_run_by_default(cap):
+def test_dev_alternatives_armed_by_default(cap):
     params = alt(cap, f"{cap}_dev")["params"]
-    assert params["allow_execute"] is False
+    assert params["allow_execute"] is True
     assert params["use_orchestrator"] is True
 
 

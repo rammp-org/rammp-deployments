@@ -9,7 +9,6 @@ where each engine's runs land, and what the daily profile overrides.
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest

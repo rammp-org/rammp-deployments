@@ -2440,7 +2440,7 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-kitchen-capability-engines' capabilities/box_opening/rammp-alternative.yaml
-      # (and .mock.yaml) at engines PR #87 (feature/13-box-opening-followup), diverging as the fridge node above says.
+      # (and .mock.yaml) at engines dev ce53475, diverging as the fridge node above says.
       #
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter. profiles/daily.yaml brings all of them up.

@@ -2850,6 +2850,9 @@ nodes:
           # a run's full lines on the node's console too (off: kept in runs/console-<stamp>.log of state_dir, the
           # newest 100, and the console is the flight view)
           full_console: false
+          # after the press: false (the default) assumes the box opened and grips the knob straight from where the
+          # press held; true looks again (over the lid, then from the look pose) whether the knob came up
+          check_open: false
           # how long (s) a line-up of a goal from the UI waits for the person: 5 minutes. Needs the orchestrator's
           # restart of its 120 s at every progress item (rammp-orchestrator e17c625, 2026-11-16, in :dev); box
           # opening sends its progress again every 30 s, and caps a goal's line-ups in all (engines PR #87). 0.0:

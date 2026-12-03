@@ -1,8 +1,11 @@
 # gen_1_5 (snorlax), FULL: profiles/gen_1_5.yaml plus the touchscreen UI, the UI
 # bridge, the orchestrator and the arm control panel (the manifest's unreal_ui,
-# ui_bridge, orchestrator, arm_control_panel).
+# ui_bridge, orchestrator, arm_control_panel), and the chair's six GMSL fisheyes.
 #
-# Everything else matches gen_1_5.yaml; keep the two in step. To switch, `sheppy
+# Everything else matches gen_1_5.yaml; keep the two in step. The fisheyes are here
+# only for now: their image is unpinned (built on snorlax), and one that drops off its
+# link can panic the Jetson when restarted (the manifest's fisheye nodes). Once the
+# image is released and that is guarded, they go in gen_1_5.yaml too. To switch, `sheppy
 # up` the other profile.
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
@@ -20,7 +23,7 @@
 # orchestrator_node.
 # No capability engines are selected; the orchestrator waits for engines to
 # register. Add one line under `selections` per engine to bring one up.
-description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator and arm control panel
+description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator, arm control panel and the six GMSL fisheyes
 selections:
   scene_camera: oak_d_pro_w_docker
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
@@ -45,6 +48,15 @@ selections:
   orchestrator: orchestrator
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel_nightly
+  # The six GMSL fisheyes, 1280x800 JPEG at 30 fps each on /<name>/image_raw/compressed.
+  # The host needs the GMSL modules and device tree (rammp-suite-software gmsl/README.md) and
+  # the gmsl image built locally: `make gmsl` in rammp-suite-software.
+  fisheye_front_left: tevs_gmsl_docker
+  fisheye_front_right: tevs_gmsl_docker
+  fisheye_side_left: tevs_gmsl_docker
+  fisheye_side_right: tevs_gmsl_docker
+  fisheye_rear_left: tevs_gmsl_docker
+  fisheye_rear_right: tevs_gmsl_docker
 overrides:
   planner:
     # gen_1_5's own planner config: the chair from its 3D scan and the occupant

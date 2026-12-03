@@ -1,8 +1,9 @@
 # Sheppy manifest for the December 2026 demo. Launch from the demo machine:
 #   sheppy december_2026/sheppy-manifest.yaml
 #
-# Cameras, the arm, the arm's TF, operator teleop and perception (the always-on scene segmenter, SAM3
-# and 3D boxes for its objects) so far; the demo modules land here as their module repos publish fragments.
+# Cameras (including the chair's six GMSL fisheyes), the arm, the arm's TF, operator teleop and
+# perception (the always-on scene segmenter, SAM3 and 3D boxes for its objects) so far; the demo
+# modules land here as their module repos publish fragments.
 #
 # Every node carries a mock alternative alongside the real one, so a profile
 # selecting only mocks runs on a workstation with no hardware attached. The
@@ -388,6 +389,198 @@ nodes:
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /wrist_camera/color/image_raw sensor_msgs/msg/Image \"{}\"'"
         publishes:
           - /wrist_camera/color/image_raw
+
+  # The chair's six GMSL fisheyes (TechNexion VLS-GM2-AR0234-C-S191, 1920x1200, ~200° FOV), one
+  # node per camera. Names: fisheye_<front|side|rear>_<left|right>, left and right as seen sitting in
+  # the chair facing forward. Each is picked by its GMSL port (4 * deserializer + link), not by
+  # /dev/videoN, which follows probe order. Ports, the host's kernel setup (modules and device tree)
+  # and how the names were identified: rammp-suite-software gmsl/README.md.
+  #
+  # No mounts yet: transforms/cameras.yaml gets base_link -> fisheye_* once the rig is calibrated
+  # (rammp-suite-software calibration/fisheye). Until then each camera's TF tree (<name> ->
+  # <name>_optical_frame, published by the driver) is not attached to the robot.
+  #
+  # A camera that drops off its GMSL link mid-stream can panic the Jetson when it is restarted (an
+  # NVIDIA capture-driver bug, rammp-org/rammp-suite-software#22), so a crashed fisheye is not
+  # restarted in the same boot: check `python3 gmsl/check.py --links` on the host first.
+  - name: fisheye_front_left
+    description: GMSL fisheye, front, left (port 5)
+    select: single
+    alternatives:
+      # Transcribed from rammp-suite-software docker/gmsl/gmsl.yaml (feature/fisheye-bringup-14,
+      # 730fb17). Diverges from it: params set to what was tested on snorlax (30 fps, 1280x800
+      # JPEG, 12 ms exposure cap: 30 fps per camera, 5-10 ms latency, ~3% of the Jetson for six).
+      - id: tevs_gmsl_docker
+        kind: docker
+        container: &fisheye_container
+          # UNPINNED: rammp-suite-software#21 is not merged, so no gmsl release exists. The image is
+          # built on the robot (`make gmsl` in rammp-suite-software, which tags :dev) and never
+          # pulled. Pin to gmsl:<release> and drop pull_policy once #21 is released.
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl:dev
+          pull_policy: never
+          # V4L2 capture plus NVIDIA's capture, convert and JPEG elements (nvv4l2camerasrc,
+          # nvvidconv, nvjpegenc), which the runtime mounts from the host.
+          runtime: nvidia
+          privileged: true
+          network_mode: host
+          ipc: host
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - /dev:/dev
+          # gid 44 = video: /dev/video*, /dev/nvmap and /dev/nvgpu are root:video 0660.
+          user: "1000:44"
+          # render (gid 104 on snorlax, `getent group render`): NVIDIA's EGL opens
+          # /dev/dri/renderD128; without it the JPEG path fails ("EGL failed to initialize").
+          group_add: ["104"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+            HOME: /tmp
+          # The image's entrypoint runs the node with its defaults; only the rename is appended.
+          # The node name sets the topics (/<name>/...) and the frames (<name>, <name>_optical_frame).
+          command: [--ros-args, -r, __node:=fisheye_front_left]
+        params: &fisheye_params
+          # Which camera: its GMSL port, 0-7. Exits 1 if the port has no camera.
+          port: 5
+          # Capture mode: 1920x1200 is the full sensor. Another aspect ratio (1920x1080, 640x480) needs a
+          # calibration at that size: the node refuses one that doesn't match camera_info_url's.
+          width: 1920
+          height: 1200
+          fps: 30
+          # image_raw/compressed: JPEG on the Jetson's NVJPG, scaled on the VIC first. 0.667 = 1280x800,
+          # ~110 KB a frame at quality 75. 1.0 for full-size frames (calibration recordings).
+          jpeg_quality: 75
+          jpeg_scale: 0.667
+          # image_raw (bgr8) scaled by this; 0 = no raw topic. Raw cost most of a node's CPU and arrived
+          # ~0.5 s late over DDS: only for a consumer that can't decode JPEG.
+          raw_scale: 0.0
+          # Auto exposure's upper limit, microseconds: less delay and motion blur, more noise in dim light.
+          # 0 = the sensor's own (33333).
+          max_exposure_us: 12000
+          # Kannala-Brandt intrinsics, ROS camera_calibration yaml. Empty = the S191 lens' nominal values
+          # (f 727 px at 1920x1200), not a calibration.
+          camera_info_url: ""
+          # Exit 1 with no frame within ready_timeout s of start, or none for stall_timeout s after.
+          ready_timeout: 20.0
+          stall_timeout: 5.0
+        publishes:
+          - /fisheye_front_left/image_raw/compressed
+          - /fisheye_front_left/camera_info
+      - id: fisheye_front_left_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_front_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_front_left/image_raw/compressed
+
+  - name: fisheye_front_right
+    description: GMSL fisheye, front, right (port 2)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 2.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_front_right]
+        params:
+          <<: *fisheye_params
+          port: 2
+        publishes:
+          - /fisheye_front_right/image_raw/compressed
+          - /fisheye_front_right/camera_info
+      - id: fisheye_front_right_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_front_right/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_front_right/image_raw/compressed
+
+  - name: fisheye_side_left
+    description: GMSL fisheye, side, left (port 6)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 6.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_side_left]
+        params:
+          <<: *fisheye_params
+          port: 6
+        publishes:
+          - /fisheye_side_left/image_raw/compressed
+          - /fisheye_side_left/camera_info
+      - id: fisheye_side_left_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_side_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_side_left/image_raw/compressed
+
+  - name: fisheye_side_right
+    description: GMSL fisheye, side, right (port 3)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 3.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_side_right]
+        params:
+          <<: *fisheye_params
+          port: 3
+        publishes:
+          - /fisheye_side_right/image_raw/compressed
+          - /fisheye_side_right/camera_info
+      - id: fisheye_side_right_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_side_right/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_side_right/image_raw/compressed
+
+  - name: fisheye_rear_left
+    description: GMSL fisheye, rear, left (port 4)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 4.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_rear_left]
+        params:
+          <<: *fisheye_params
+          port: 4
+        publishes:
+          - /fisheye_rear_left/image_raw/compressed
+          - /fisheye_rear_left/camera_info
+      - id: fisheye_rear_left_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_rear_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_rear_left/image_raw/compressed
+
+  - name: fisheye_rear_right
+    description: GMSL fisheye, rear, right (port 1)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 1.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_rear_right]
+        params:
+          <<: *fisheye_params
+          port: 1
+        publishes:
+          - /fisheye_rear_right/image_raw/compressed
+          - /fisheye_rear_right/camera_info
+      - id: fisheye_rear_right_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_rear_right/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_rear_right/image_raw/compressed
 
   - name: foxglove
     description: Foxglove bridge — WebSocket on :8765 for inspecting the graph

@@ -2465,6 +2465,10 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
+            # the wrist look (wrist_first) keeps the hand at least this far (m) from the chair's user, besides the
+            # planner's padding; unset, no floor. 0.10 is what box opening's attended runs on gen_1_5 used
+            # (engines capabilities/box_opening/box_opening/tasks/survey.py, FRONT_HAND_USER_M)
+            BOX_OPENING_FRONT_HAND_USER_M: "0.10"
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro

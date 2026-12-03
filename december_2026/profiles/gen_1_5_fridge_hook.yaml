@@ -1,0 +1,89 @@
+# gen_1_5 with the full touchscreen stack and experimental hook fridge.
+# Set up the robot and UI as for gen_1_5_full, then run:
+# sheppy up gen_1_5_fridge_hook --manifest december_2026/sheppy-manifest.yaml
+# First merge the engine change and wait for CI to publish fridge_hook:dev.
+
+# Attended only: this starts a driver that can move the arm (CONTRIBUTING.md).
+# The orchestrator moves nothing itself, but on start and after every action it
+# publishes /reset (the planner clears its world) and a DISABLE on
+# /base/drive_command (the chair drops to IDLE).
+# Before bringing it up, stop anything that would run a second copy: the
+# kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
+# orchestrator_node.
+# The hook ships with allow_execute false. Enable it in the Sheppy parameter
+# panel only for an attended run with someone at the e-stop.
+description: gen_1_5 with the experimental hook fridge, touchscreen UI and orchestrator
+selections:
+  scene_camera: oak_d_pro_w_docker
+  # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
+  # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
+  wrist_camera: oak_d_pro_puck_docker
+  foxglove: foxglove_bridge_docker
+  # One generation for all three; see the manifest's `arm` node.
+  arm: kinova_gen3_driver_nightly
+  arm_state_publisher: kinova_gen3_description_nightly
+  planner: curobo_planner_nightly
+  static_tf: static_tf_docker
+  # odom3d tracks rfdetr_tracking's detections; the two run together.
+  scene_segmenter: rfdetr_tracking
+  object_tracker: odom3d
+  # Detects and tracks only for clients that ask, through /perception/sam3 services.
+  sam3: sam3_docker
+  # The UI stack: the UI on the chair's screen, the bridge between it and ROS,
+  # and the orchestrator that hands out arm/base/UI control to engines.
+  # Without the desktop: snorlax boots to a text console (manifest: rammp_ui_bare_x).
+  unreal_ui: rammp_ui_bare_x
+  ui_bridge: ui_bridge
+  orchestrator: orchestrator
+  fridge: fridge_hook
+overrides:
+  fridge:
+    mount_tilt_deg: 30
+    # The values the hook opens of 2026-12-01 ran with on this chair (four of
+    # four complete opens that started, 34-39 s). Everything else is the
+    # alternative's default.
+    # The look pose: joints the arm goes to before the wrist camera looks at the handle.
+    start_joints_deg: [65.96, -49.42, -122.8, -130.55, 132.09, 104.52, 4.2]
+    # The ARCTIC CHEF fridge in the kitchenette, taped 2026-11-30 and 2026-12-01
+    # (#187 carries the same appliance for fridge_real).
+    handle_centre_to_face_m: 0.081
+    pin_behind_face_m: 0.019
+    hinge_along_door_m: 0.365
+    door_below_handle_m: 0.425
+    support_height_m: 0.4318
+    # The AGX Orin plans and segments more slowly than the defaults assume.
+    open_preflight_s: 72.0
+    sam3_timeout_s: 20.0
+    sam3_frame_keep_s: 8.0
+    arm.plan_timeout_s: 60.0
+    arm.service_call_s: 30.0
+    # The topic the chair's tracker publishes.
+    boxes_topic: /perception/object_detections
+    # Report (do not act on) the pull's grip and door-angle checks, and log timings.
+    open_grip_check: report
+    open_door_angle_check: report
+    open_timing_enabled: true
+    # The live stage view in Foxglove.
+    stage_viz_enabled: true
+    # After a completed pull and back-off the arm returns to the driver's `home`
+    # preset. Needs the armrest model and exact joint goals of #216 and #217.
+    open_hook_home_preset: home
+  wrist_camera:
+    # The wrist camera ran at 10 fps through the arm's puck in those runs.
+    color.i_fps: 10.0
+    depth.i_fps: 10.0
+  planner:
+    # gen_1_5's own planner config: the chair from its 3D scan and the occupant
+    # in every world (config/robots/gen_1_5/curobo/), as in gen_1_5.yaml.
+    # `world` must be "": a non-empty one replaces the start-up world the
+    # config names.
+    config: /config/robot/curobo/planner.yaml
+    world: ""
+  object_tracker:
+    # The OAK's depth topic. The scene OAK pairs depth with color on the device and stamps both
+    # with color's stamp, so a tight slop only rejects frames that weren't paired.
+    depth_topic: /scene_camera/depth/image_rect_raw
+    depth_slop_s: 0.005
+    # camera_extrinsic stays [0.0]: the camera comes from TF (transforms/). On gen_1_5 the scene
+    # camera's mount is calibrated on the chair; world.yaml's base_link -> arm_mount is still a
+    # placeholder, estimated from the chair's scan.

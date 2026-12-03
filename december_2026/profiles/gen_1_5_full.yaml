@@ -22,8 +22,9 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# No capability engines are selected; the orchestrator waits for engines to
-# register. Add one line under `selections` per engine to bring one up.
+# One capability engine is selected: box_opening, ARMED (allow_execute) for the
+# touchscreen (its overrides below). The orchestrator waits for engines to
+# register; add one line under `selections` per engine to bring another up.
 description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator, arm control panel and the six GMSL fisheyes
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -76,9 +77,10 @@ overrides:
     # camera's mount is calibrated on the chair; world.yaml's base_link -> arm_mount is still a
     # placeholder, estimated from the chair's scan.
   box_opening:
-    # Box opening from the touchscreen: open_box on the UI guides the chair ("Move closer", "Ready. Open the
-    # container?") and the arm moves only on Open. Armed (allow_execute) because this profile is the attended
-    # UI setup: someone on the e-stop. Half speed, and the frames and video kept, while it is new on this chair.
+    # Box opening from the touchscreen. Nothing moves at launch. Tapping open_box turns the wrist to look
+    # (wrist_first, from the rest pose) while the UI guides the chair ("Move closer", "Ready. Open the
+    # container?"); Open starts the press. Armed (allow_execute) because this profile is the attended UI setup:
+    # someone on the e-stop. Half speed, and the frames and video kept, while it is new on this chair.
     allow_execute: true
     line_up: true
     wrist_first: true

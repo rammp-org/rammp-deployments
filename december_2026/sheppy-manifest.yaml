@@ -2445,8 +2445,10 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE box_opening node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE box_opening node: two on the same DDS domain both take every goal. allow_execute false: open_box
+      # is reported unavailable and nothing runs (there is no dry run); flip it in the TUI (`p`) only for an
+      # attended run, someone on the e-stop. The exception is profiles/gen_1_5_full.yaml, the attended
+      # touchscreen setup: it arms box opening at launch (nothing moves until open_box is tapped on the UI).
       # Send a goal as the fridge node shows, to /box_opening/execute_action with engine_id box_opening (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/.ros/box_opening (its existing state folder on snorlax: reach-zone cache, captures, runs).
       - id: box_opening_dev
@@ -2465,6 +2467,10 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
+            # the wrist look (wrist_first) keeps the hand at least this far (m) from the chair's user, besides the
+            # planner's padding; unset, no floor. 0.10 is what box opening's attended runs on gen_1_5 used
+            # (engines capabilities/box_opening/box_opening/tasks/survey.py, FRONT_HAND_USER_M)
+            BOX_OPENING_FRONT_HAND_USER_M: "0.10"
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro

@@ -2440,7 +2440,7 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-kitchen-capability-engines' capabilities/box_opening/rammp-alternative.yaml
-      # (and .mock.yaml) at engines dev adb94c3, diverging as the fridge node above says.
+      # (and .mock.yaml) at engines PR #87 (feature/13-box-opening-followup), diverging as the fridge node above says.
       #
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter. profiles/daily.yaml brings all of them up.
@@ -2554,6 +2554,26 @@ nodes:
           # how far from the arm's base (m) the line-up trusts that boundary: a container further out is told to
           # come closer. 0 (the default): as far as the run's own proof plans a press. A robot's profile sets it
           line_up_far_m: 0.0
+          # the rest pose every run starts and ends at: presets.home of this file (the robot's own, what the driver's
+          # go_to_preset home flies to). Judged against the chair and user (body_layers) at every run's start: a pose
+          # inside or within 10 mm of their padding is refused before anything moves (not_ready), and open_box is
+          # reported unavailable while the file cannot be read (docs/interface.md)
+          rest_pose: /config/robot/arm_presets.yaml
+          # the scene camera checked against the wrist camera: "run" turns the run's own reading of the scene camera
+          # by how far apart the two have the same container, for that run only; "none": the mount as it is. The
+          # robot's TF is never changed
+          camera_check: "run"
+          # a run's full lines on the node's console too (off: kept in runs/console-<stamp>.log of state_dir, the
+          # newest 100, and the console is the flight view)
+          full_console: false
+          # how long (s) a line-up of a goal from the UI waits for the person: 5 minutes. Needs the orchestrator's
+          # restart of its 120 s at every progress item (rammp-orchestrator e17c625, 2026-11-16, in :dev); box
+          # opening sends its progress again every 30 s, and caps a goal's line-ups in all (engines PR #87). 0.0:
+          # the orchestrator's 120 s from the goal, and a line-up has what is left of it
+          ui_line_up_s: 300.0
+          # the mock only: every failure box_opening can really report, cycled through once each, before the mock
+          # always succeeds (engines #76); 0 turns the cycle off
+          mock_fail_repeat: 1
         publishes:
           - /box_opening/status
           # the run's gripper commands (runtime/client.py), to the arm driver
@@ -2582,6 +2602,12 @@ nodes:
           - /ee_state
           # the driver's contact monitor's residual, logged per motion (with its contact_debug_topic on)
           - /contact_monitor/residual
+          # the person's y or n for a goal with no UI to press on (std_msgs/String). The node's own
+          # subscription, held only while an action runs
+          - /box_opening/answer
+          # the UI bridge's word on whether the Unreal app is connected (std_msgs/Bool): a line-up waiting for the
+          # person ends when the screen no longer shows its question. Held only while an action runs
+          - /ui_bridge_node/ue_connection
       - id: box_opening_mock
         kind: docker
         container:
@@ -2626,6 +2652,12 @@ nodes:
           - /ee_state
           # the driver's contact monitor's residual, logged per motion (with its contact_debug_topic on)
           - /contact_monitor/residual
+          # the person's y or n for a goal with no UI to press on (std_msgs/String). The node's own
+          # subscription, held only while an action runs
+          - /box_opening/answer
+          # the UI bridge's word on whether the Unreal app is connected (std_msgs/Bool): a line-up waiting for the
+          # person ends when the screen no longer shows its question. Held only while an action runs
+          - /ui_bridge_node/ue_connection
 
   - name: button_press
     description: Microwave button press -- the press_button action (rammp-kitchen-capability-engines)

@@ -4,7 +4,10 @@
 # orchestrator, and the arm enforcing arbitration so only the engine running an action can
 # move it.
 #
-# Everything else matches gen_1_5_full.yaml; keep the two in step. To switch, `sheppy up` the
+# Everything else matches gen_1_5_full.yaml; keep the two in step. Left out of full on purpose:
+# the arm control panel (a second way to take the arm, beside the orchestrator's arbitration)
+# and the six GMSL fisheyes (an unpinned image built on the robot, and a fisheye that drops off
+# its link can panic the Jetson). To switch, `sheppy up` the
 # other profile. profiles/gen_1_5_demo_mock.yaml is this selection with every engine and the
 # arm mocked, to rehearse it without the arm.
 #
@@ -59,8 +62,12 @@ selections:
   ui_bridge: ui_bridge
   orchestrator: orchestrator
   # The eating tasks (rammp-org forks of Cornell's engines; see the manifest's nodes).
-  feeding: rammp_feeding_docker
-  drinking: rammp_drinking_docker
+  # On the forks' `:latest` (rammp_*_latest), not the 0.7.2 / 0.1.6 release pins: the demo needs
+  # fixes merged to the forks' main (rammp-feeding#3, rammp-drinking#3) that the pins lack.
+  # prefer_latest pulls the image at every start (the cached one if the pull fails), so the
+  # robot needs the registry once before the demo. Pin the next release that has them.
+  feeding: rammp_feeding_latest
+  drinking: rammp_drinking_latest
   # The kitchen engines, engines dev, as profiles/daily.yaml runs them.
   button_press: button_press_dev
   fridge: fridge_dev

@@ -14,7 +14,14 @@ import yaml
 
 from test_daily import DECEMBER, alt
 
-EATING = {"feeding": "rammp_feeding_docker", "drinking": "rammp_drinking_docker"}
+# The demo follows the forks' `:latest`: the fixes it needs are merged to their main and not
+# in the 0.7.2 / 0.1.6 pins.
+EATING = {"feeding": "rammp_feeding_latest", "drinking": "rammp_drinking_latest"}
+# gen_1_5_full's additions the demo leaves out (see the demo profile's header).
+NOT_IN_DEMO = {
+    "arm_control_panel",
+    *(f"fisheye_{a}_{b}" for a in ("front", "side", "rear") for b in ("left", "right")),
+}
 KITCHEN = ("button_press", "fridge", "grab_container", "microwave", "place_container")
 ENGINES = (*EATING, *KITCHEN)
 
@@ -26,7 +33,9 @@ def profile(name: str) -> dict:
 def test_demo_is_gen_1_5_full_plus_engines():
     full, demo = profile("gen_1_5_full"), profile("gen_1_5_demo")
     for node_name, alt_id in full["selections"].items():
-        assert demo["selections"][node_name] == alt_id, node_name
+        if node_name not in NOT_IN_DEMO:
+            assert demo["selections"][node_name] == alt_id, node_name
+    assert not NOT_IN_DEMO & set(demo["selections"])
     extra = set(demo["selections"]) - set(full["selections"])
     assert extra == set(ENGINES)
     for node_name, params in full["overrides"].items():
@@ -39,6 +48,13 @@ def test_demo_selects_the_engines_real_alternatives():
         assert selections[name] == alt_id
     for cap in KITCHEN:
         assert selections[cap] == f"{cap}_dev"
+
+
+@pytest.mark.parametrize("name", EATING)
+def test_demo_eating_engines_follow_latest(name):
+    # The pinned alternatives lack the fixes the demo depends on.
+    container = alt(name, EATING[name])["container"]
+    assert container["image"] == f"ghcr.io/rammp-org/rammp-{name}:latest"
 
 
 def test_demo_engines_register_with_the_orchestrator():

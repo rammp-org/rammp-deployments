@@ -10,8 +10,8 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# The hook ships with allow_execute false. Enable it in the Sheppy parameter
-# panel only for an attended run with someone at the e-stop.
+# The hook ships with allow_execute true (armed): bring it up only with someone
+# at the e-stop. Set it false in the Sheppy parameter panel for a dry run.
 description: gen_1_5 with the experimental hook fridge, touchscreen UI and orchestrator
 selections:
   scene_camera: oak_d_pro_w_docker

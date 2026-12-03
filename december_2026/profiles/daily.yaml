@@ -15,14 +15,15 @@
 # Once per host: mkdir -p /home/snorlax/daily/data
 #
 # The run, at 5 PM:
-#   1. Bring the stack up (above). Every engine comes up dry: allow_execute false.
+#   1. With someone on the e-stop, bring the stack up (above). Every engine comes up armed:
+#      allow_execute true (flip it to false in the TUI, `p`, to keep an engine dry).
 #   2. For each task: stage the scene, then dry-run it -- send a goal with "execute": false (the
 #      fridge node in the manifest has the send_goal command; each engine's node says its action).
-#   3. With someone on the e-stop, flip that engine's allow_execute in the TUI (`p`) and run it.
+#   3. With someone on the e-stop, run it for real ("execute": true).
 #   4. Leave the stack up until the logs are collected: `sheppy down` takes the containers' logs
 #      with it. Runs land in /home/snorlax/daily/data/<engine> (box_opening: ~/.ros/box_opening;
 #      feeding and drinking: /srv/rammp_feeding/runs, only with their `record` param on).
-description: daily demo — every kitchen engine (engines dev) plus feeding and drinking on flatbot, dry until flipped in the TUI
+description: daily demo — every kitchen engine (engines dev) plus feeding and drinking on flatbot, armed at launch (allow_execute true)
 selections:
   scene_camera: oak_d_pro_w_docker
   wrist_camera: oak_d_pro_puck_docker

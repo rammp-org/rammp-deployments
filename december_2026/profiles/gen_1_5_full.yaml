@@ -1,5 +1,6 @@
 # gen_1_5 (snorlax), FULL: profiles/gen_1_5.yaml plus the touchscreen UI, the UI
-# bridge and the orchestrator (the manifest's unreal_ui, ui_bridge, orchestrator).
+# bridge, the orchestrator and the arm control panel (the manifest's unreal_ui,
+# ui_bridge, orchestrator, arm_control_panel).
 #
 # Everything else matches gen_1_5.yaml; keep the two in step. To switch, `sheppy
 # up` the other profile.
@@ -12,12 +13,14 @@
 # The orchestrator moves nothing itself, but on start and after every action it
 # publishes /reset (the planner clears its world) and a DISABLE on
 # /base/drive_command (the chair drops to IDLE).
+# The arm control panel (http://snorlax:8090) moves nothing until someone uses
+# the page; its first command takes control of the arm from whoever has it.
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
 # No capability engines are selected; the orchestrator waits for engines to
 # register. Add one line under `selections` per engine to bring one up.
-description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge and orchestrator
+description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator and arm control panel
 selections:
   scene_camera: oak_d_pro_w_docker
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
@@ -40,6 +43,8 @@ selections:
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge
   orchestrator: orchestrator
+  # The arm control panel's web page, on :8090.
+  arm_control_panel: kinova_gen3_panel_nightly
 overrides:
   planner:
     # gen_1_5's own planner config: the chair from its 3D scan and the occupant

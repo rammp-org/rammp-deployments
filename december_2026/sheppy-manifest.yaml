@@ -667,7 +667,7 @@ nodes:
         publishes:
           - /joint_states
 
-  - name: arm_panel
+  - name: arm_control_panel
     description: Arm control panel — web page and WebSocket on :8090 for jogging and checking the arm
     select: single
     alternatives:
@@ -679,12 +679,14 @@ nodes:
       # the first command it sends, and the page has its own e-stop button
       # (source name arm_panel). Attended only, like the arm.
       #
-      # NO PROFILE SELECTS THIS NODE. A tool you start by hand next to a
-      # running stack: `sheppy up <profile>` first, then `sheppy`, highlight
-      # arm_panel, Enter, Enter on kinova_gen3_panel_nightly, `space`. Do not
-      # run `sheppy up` again while you use it: `up` stops every node the
-      # profile does not select, this one included. (sheppy has no flag to
-      # start a single node headless.)
+      # gen_1_5_full selects it. With any other profile it is a tool you start
+      # by hand next to a running stack: `sheppy up <profile>` first, then
+      # `sheppy`, highlight arm_control_panel, Enter, Enter on
+      # kinova_gen3_panel_nightly, `space`. Do not run `sheppy up` again while
+      # you use it: `up` stops every node the profile does not select, this one
+      # included. (sheppy has no flag to start a single node headless.)
+      # The sheppy node is arm_control_panel; the ROS node (and the e-stop
+      # source) stays arm_panel, the name the package gives it.
       #
       # THE IMAGE NEEDS THE PANEL. `:nightly` carries kinova_gen3_panel only
       # once it has merged to kinova-gen3-ros2 and a nightly was built; before

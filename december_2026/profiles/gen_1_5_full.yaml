@@ -22,9 +22,11 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# One capability engine is selected: box_opening, ARMED (allow_execute) for the
-# touchscreen (its overrides below). The orchestrator waits for engines to
-# register; add one line under `selections` per engine to bring another up.
+# Three capability engines are selected: box_opening, ARMED (allow_execute) for the
+# touchscreen (its overrides below), and feeding and drinking on their dev builds
+# (the modules' `:latest`, rebuilt on every merge to their main, pulled at every
+# start). The orchestrator waits for engines to register; add one line under
+# `selections` per engine to bring another up.
 description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator, arm control panel and the six GMSL fisheyes
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -49,6 +51,9 @@ selections:
   ui_bridge: ui_bridge
   orchestrator: orchestrator
   box_opening: box_opening_dev
+  # The eating engines on their dev builds (`:latest`) until they cut fixed releases.
+  feeding: rammp_feeding_latest
+  drinking: rammp_drinking_latest
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel_nightly
   # The six GMSL fisheyes, 1280x800 JPEG at 30 fps each on /<name>/image_raw/compressed.

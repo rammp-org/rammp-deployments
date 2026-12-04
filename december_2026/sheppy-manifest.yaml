@@ -1729,6 +1729,20 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /scene_camera/depth/camera_info
           - /engine_overlay/image_raw
+          # camera_stream_node's fisheye layer (rammp-UI-bridge#23): the chair's six GMSL fisheyes, at the
+          # node's defaults (fisheye_cameras, /{name}/image_raw/compressed, /{name}/camera_info).
+          - /fisheye_front_left/image_raw/compressed
+          - /fisheye_front_left/camera_info
+          - /fisheye_front_right/image_raw/compressed
+          - /fisheye_front_right/camera_info
+          - /fisheye_side_left/image_raw/compressed
+          - /fisheye_side_left/camera_info
+          - /fisheye_side_right/image_raw/compressed
+          - /fisheye_side_right/camera_info
+          - /fisheye_rear_left/image_raw/compressed
+          - /fisheye_rear_left/camera_info
+          - /fisheye_rear_right/image_raw/compressed
+          - /fisheye_rear_right/camera_info
           - /joint_states
           - /base/joint_states
           - /tf

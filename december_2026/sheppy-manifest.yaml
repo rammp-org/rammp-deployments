@@ -3048,12 +3048,12 @@ nodes:
           # this node writes it; "" = planner_worlds under state_dir
           planner_worlds_as: ""
           planner_worlds_dir: ""
-          # how the arm flies the free air before the press: "impedance" (the default: every leg in the driver's
-          # joint impedance, one motion to under the button, as flown 2026-11-12) or "position" (the look and the
-          # way in's free-air lines in position control and slower, about a second's stand while the springs come
-          # in, then the press on them as ever: the arm follows its path closely, and does not give way to what it
-          # meets in the air). "position" is not flown yet
-          air_control: impedance
+          # how the arm flies the free air: "position" (the engine's default since 2026-12-04, owner: "implement all"
+          # the speed-ups: the looks, lines and home in position control, the arm following its path closely and
+          # fast, a short stand while the springs come in before the press, the press, the grip's contact and the
+          # set-down on them as ever; it does not give way to what it meets in the air) or "impedance" (every leg in
+          # the driver's joint impedance, as flown 2026-11-12 to 12-04). "position" is not flown yet
+          air_control: position
           # the UI bridge's node: the base class's panel calls (ctx.update_user_panel) go to its
           # request_user_input, with the token the orchestrator pushes for each execution
           ui_bridge_node_name: ui_bridge_node
@@ -3089,6 +3089,10 @@ nodes:
           # after the press: false (the default) assumes the box opened and grips the knob straight from where the
           # press held; true looks again (over the lid, then from the look pose) whether the knob came up
           check_open: false
+          # the look's aim taken while the arm still flies to the look pose: "off" (the default), "shadow" (both aims made, the
+          # standing one used, how far apart they are recorded), "on" (the in-flight aim used where three hits from
+          # different poses agree, else the standing one)
+          aim_moving: "off"
           # how long (s) a line-up of a goal from the UI waits for the person: 5 minutes. Needs the orchestrator's
           # restart of its 120 s at every progress item (rammp-orchestrator e17c625, 2026-11-16, in :dev); box
           # opening sends its progress again every 30 s, and caps a goal's line-ups in all (engines PR #87). 0.0:

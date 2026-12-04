@@ -85,12 +85,16 @@ overrides:
     # Box opening from the touchscreen. Nothing moves at launch. Tapping open_box: the scene camera alone finds
     # the container and follows it while the UI guides the chair ("Move closer", "Ready. Open the container?");
     # Open starts the arm. The scene camera alone locates the container for the line-up (owner 2026-12-03); the
-    # wrist aims at the button, and finds the lid itself only if that aim misses. Armed (allow_execute) because this profile is the attended UI setup: someone on
-    # the e-stop. Half speed, and the frames and video kept, while it is new on this chair.
+    # wrist aims at the button, and finds the lid itself only if that aim misses. Armed (allow_execute) because
+    # this profile is the attended UI setup: someone on the e-stop. Full speed with free-air moves in position
+    # control (owner 2026-12-04: "implement all" the speed-ups; the press, grip and set-down stay compliant), the
+    # frames and video kept while it is new on this chair. Note: the arm control panel's speed slider (default
+    # 50%) slows every engine on top of this; box opening warns at each run's start when it is below 100%.
     allow_execute: true
     line_up: true
     wrist_first: false
     line_up_far_m: 0.8  # gen_1_5's reach for the line-up (box opening's attended runs of 11-30 to 12-02)
-    speed_scale: 0.5
+    speed_scale: 1.0
+    air_control: position
     mission_frames: true
     video: true

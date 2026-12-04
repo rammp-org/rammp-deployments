@@ -17,6 +17,16 @@ Columns:
 A file gets the header when it is created. Every line is flushed, and the file is fsynced every
 FSYNC_INTERVAL_S: turning the chair off can take this host's power with it.
 
+It also keeps the MIB's latest /base/control_status (rammp_common_interfaces/msg/ControlStatus) in
+<dir>/control_status.json, so a reader on this host (the demo dashboard, over ssh) gets the base's
+control state without starting a ROS 2 node of its own: every short-lived participant makes each node
+on the chair's network discover it and swap endpoint lists. The file holds one JSON object, the
+latest message's fields plus when this host received it (time_local, unix_s, as in the CSV) and its
+header stamp (mib_stamp_s). It is written at most every CONTROL_WRITE_EVERY_S, beside its final name
+and renamed into place. The MIB publishes the topic on change and every second, so a file whose
+unix_s is more than a few seconds old means no control status is arriving. Without the interfaces
+package (rammp-interfaces-ros2 not sourced), the logger logs a warning and logs the battery alone.
+
 With --report, it also rebuilds battery_report.py's page from every log in --dir at start and every
 --report-every seconds, in a child process so a slow report never holds up a sample. The page is
 written next to its final name and renamed into place, so a reader never sees half of one.
@@ -25,10 +35,12 @@ written next to its final name and renamed into place, so a reader never sees ha
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import signal
 import subprocess
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -37,6 +49,9 @@ FSYNC_INTERVAL_S = 5.0
 REPORT_EVERY_S = 3600.0
 TOPIC = "/base/battery_state"
 REPORT_SCRIPT = Path(__file__).resolve().with_name("battery_report.py")
+CONTROL_TOPIC = "/base/control_status"
+CONTROL_FILE = "control_status.json"
+CONTROL_WRITE_EVERY_S = 1.0
 
 
 def day_path(log_dir: Path, when: datetime) -> Path:
@@ -85,6 +100,56 @@ class DayFiles:
             self.file.close()
             self.file = None
             self.path = None
+
+
+def control_record(when: datetime, msg) -> dict:
+    """The JSON object for one ControlStatus received at `when` (timezone-aware)."""
+    stamp = msg.header.stamp
+    return {
+        "time_local": when.isoformat(timespec="milliseconds"),
+        "unix_s": round(when.timestamp(), 3),
+        "mib_stamp_s": round(stamp.sec + stamp.nanosec * 1e-9, 3),
+        "arbitration_enabled": bool(msg.arbitration_enabled),
+        "estopped": bool(msg.estopped),
+        "owned": bool(msg.owned),
+        "owner_id": str(msg.owner_id),
+        "generation": int(msg.generation),
+        "rejected_count": int(msg.rejected_count),
+    }
+
+
+class LatestFile:
+    """Keeps the newest record in one JSON file, rewritten at most every `every_s`.
+
+    A record offered sooner is held, and the next offer or flush() after the interval writes it, so
+    the file never lags the newest record by much more than `every_s` while flush() is called that
+    often. Each write goes beside the file and is renamed over it, so a reader sees a whole file.
+    """
+
+    def __init__(self, path: Path, every_s: float = CONTROL_WRITE_EVERY_S):
+        self.path = path
+        self.tmp = path.with_name(path.name + ".tmp")
+        self.every_s = every_s
+        self.held: dict | None = None
+        self.last_write = float("-inf")
+
+    def offer(self, record: dict, now_s: float) -> bool:
+        """Hold `record` as the newest, and write it if the interval is up. True if written.
+        `now_s` is a monotonic clock, so a wall-clock step (SNTP at boot) cannot stall writes."""
+        self.held = record
+        return self.flush(now_s)
+
+    def flush(self, now_s: float) -> bool:
+        """Write the held record if there is one and the interval is up. True if written."""
+        if self.held is None or now_s - self.last_write < self.every_s:
+            return False
+        self.tmp.write_text(
+            json.dumps(self.held, sort_keys=True) + "\n", encoding="ascii"
+        )
+        os.replace(self.tmp, self.path)
+        self.held = None
+        self.last_write = now_s
+        return True
 
 
 class ReportRunner:
@@ -141,6 +206,12 @@ def main() -> int:
     parser.add_argument(
         "--report-every", type=float, default=REPORT_EVERY_S, help="seconds"
     )
+    parser.add_argument("--control-topic", default=CONTROL_TOPIC)
+    parser.add_argument(
+        "--control-file",
+        type=Path,
+        help=f"the latest control status (default: <dir>/{CONTROL_FILE})",
+    )
     args = parser.parse_args()
     args.dir.mkdir(parents=True, exist_ok=True)
 
@@ -174,6 +245,42 @@ def main() -> int:
     )
     node.create_subscription(BatteryState, args.topic, on_sample, qos)
     node.get_logger().info(f"logging {args.topic} to {args.dir}/<date>.csv")
+    try:
+        from rammp_common_interfaces.msg import ControlStatus
+    except ImportError as exc:
+        # The battery log does not need it: battery_log.sh sources rammp-interfaces-ros2 when present.
+        node.get_logger().warning(
+            f"not keeping {args.control_topic}: {exc} (source rammp-interfaces-ros2)"
+        )
+    else:
+        latest = LatestFile(args.control_file or args.dir / CONTROL_FILE)
+        log = node.get_logger()
+
+        def keep(write) -> None:
+            # A failed write (disk full) costs the control file, never the battery log.
+            try:
+                write()
+            except OSError as exc:
+                log.error(f"control status not written: {exc}")
+
+        def on_control(msg: ControlStatus) -> None:
+            record = control_record(datetime.now().astimezone(), msg)
+            keep(lambda: latest.offer(record, time.monotonic()))
+
+        # Best effort, depth 1: only the newest matters, and it is published again every second.
+        control_qos = QoSProfile(
+            depth=1,
+            reliability=ReliabilityPolicy.BEST_EFFORT,
+            durability=DurabilityPolicy.VOLATILE,
+        )
+        node.create_subscription(
+            ControlStatus, args.control_topic, on_control, control_qos
+        )
+        # A message held back by the interval is written by the next tick, not the next message.
+        node.create_timer(
+            CONTROL_WRITE_EVERY_S, lambda: keep(lambda: latest.flush(time.monotonic()))
+        )
+        log.info(f"keeping {args.control_topic} in {latest.path}")
     if args.report:
         runner = ReportRunner(args.dir, args.report)
         log = node.get_logger()

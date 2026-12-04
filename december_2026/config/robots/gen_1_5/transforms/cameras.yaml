@@ -13,7 +13,8 @@
 # joystick module.
 mounts:
   ros__parameters:
-    transforms: [scene_camera, wrist_camera]
+    transforms: [scene_camera, wrist_camera, fisheye_front_left, fisheye_front_right, fisheye_side_left,
+                 fisheye_side_right, fisheye_rear_left, fisheye_rear_right]
     # Re-aligned to the wrist camera 2026-12-02 (values from the owner). Was (#211, by-eye depth overlay
     # on the wrist camera's, 2026-11-30): xyz [0.2011, -0.5748, 0.3994], quat_xyzw [0.0259, 0.0105,
     # 0.1974, 0.9799]; before that (#209, ChArUco): xyz [0.1739, -0.6187, 0.3901], quat_xyzw
@@ -29,3 +30,41 @@ mounts:
       child: wrist_camera
       xyz: [-0.0026, 0.0633, 0.0134]
       quat_xyzw: [0.5203, 0.5056, 0.4876, -0.4856]
+    # The six GMSL fisheyes (rammp-suite-software docker/gmsl), solved 2026-12-03 by rammp-suite-software
+    # calibration/fisheye (not hand-measured), from William. Each driver publishes <name> ->
+    # <name>_optical_frame; these attach <name> (body axes) to base_link.
+    # Source: /mnt/xwing/Software/fisheye_calib_data/datasets/snorlax_153012_v2/results/best/calibration.json
+    # Lens held at the S191 datasheet (mode fixed); camera-to-camera rig from the bundle adjustment (1.23 px);
+    # the rig placed on base_link by the best rigid fit to the design mounts (design/rail_tail_balanced.yaml,
+    # rolled 180), not by odometry, whose rotation over-reports by ~12% on this chair. Distance scale from
+    # odometry. Heights follow that fit (planar driving does not observe them). A trial from a 43 s drive.
+    fisheye_front_left:
+      parent: base_link
+      child: fisheye_front_left
+      xyz: [0.131492, 0.308613, 0.435462]
+      quat_xyzw: [-0.996529676, 0.003655545, 0.083142899, 0.001581329]
+    fisheye_front_right:
+      parent: base_link
+      child: fisheye_front_right
+      xyz: [-0.054303, -0.300438, 0.424872]
+      quat_xyzw: [0.995472780, 0.005120868, -0.094908590, 0.000282871]
+    fisheye_side_left:
+      parent: base_link
+      child: fisheye_side_left
+      xyz: [-0.305774, 0.375647, 0.415172]
+      quat_xyzw: [0.545267761, 0.766943652, -0.206337729, 0.268151534]
+    fisheye_side_right:
+      parent: base_link
+      child: fisheye_side_right
+      xyz: [-0.311458, -0.384219, 0.419679]
+      quat_xyzw: [-0.539637791, 0.767779450, 0.198520389, 0.282657790]
+    fisheye_rear_left:
+      parent: base_link
+      child: fisheye_rear_left
+      xyz: [-0.452903, 0.345206, 0.375290]
+      quat_xyzw: [-0.372977915, -0.925614192, -0.022955694, 0.059990657]
+    fisheye_rear_right:
+      parent: base_link
+      child: fisheye_rear_right
+      xyz: [-0.429055, -0.344810, 0.389525]
+      quat_xyzw: [0.380963657, -0.921152781, 0.022378525, 0.076442455]

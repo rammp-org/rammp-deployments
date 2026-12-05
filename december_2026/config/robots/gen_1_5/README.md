@@ -4,7 +4,8 @@ The Gen1.5 wheelchair: a Kinova Gen3 with a Robotiq 2F-85 on the 30° adapter pl
 (`mount.yaml`), the sensor puck at the wrist, run from `snorlax` as
 [flatbot](../flatbot/README.md) is. Profiles: `gen_1_5` (the chair in every planner world),
 `gen_1_5_empty_world` (the arm alone) and `gen_1_5_full` (`gen_1_5` plus the touchscreen UI,
-UI bridge, orchestrator and arm control panel).
+UI bridge, orchestrator and arm control panel). `0_december_2026_demo_launch` runs the
+demo: `gen_1_5_full` with every node but the engines and the UI pinned.
 
 ## Shared with flatbot
 

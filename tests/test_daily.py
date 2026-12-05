@@ -23,6 +23,7 @@ ENGINES = (
     "fridge",
     "grab_container",
     "microwave",
+    "microwave_grab",
     "microwave_place",
     "place_container",
 )

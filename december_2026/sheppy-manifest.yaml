@@ -39,7 +39,7 @@ nodes:
       - id: gemini336l_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-suite-software/gemini:0.5.1
+          image: ghcr.io/rammp-org/rammp-suite-software/gemini:0.5.3
           # Userspace-USB device: privileged + /dev survives replugs. The
           # camera needs no root, so it runs as the host user.
           privileged: true
@@ -86,7 +86,7 @@ nodes:
         container:
           # 0.4.0: the driver from our depthai-ros fork (i_rotation, synced + encoded color, and #7: the
           # host-side filters, rotation and Sync below).
-          image: ghcr.io/rammp-org/rammp-suite-software/oak:0.5.1
+          image: ghcr.io/rammp-org/rammp-suite-software/oak:0.5.3
           # PoE camera: reached over the network, so no /dev and no privileges.
           network_mode: host
           ipc: host
@@ -185,7 +185,7 @@ nodes:
       - id: d405_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-suite-software/realsense:0.5.1
+          image: ghcr.io/rammp-org/rammp-suite-software/realsense:0.5.3
           privileged: true
           network_mode: host
           ipc: host
@@ -222,7 +222,7 @@ nodes:
         # Anchored: oak_d_pro_puck_docker below is this camera through the arm.
         container: &oak_wrist_container
           # 0.4.0: the driver from our depthai-ros fork with #7 (the host-side filters and Sync below).
-          image: ghcr.io/rammp-org/rammp-suite-software/oak:0.5.1
+          image: ghcr.io/rammp-org/rammp-suite-software/oak:0.5.3
           # PoE camera: reached over the network, so no /dev and no privileges.
           network_mode: host
           ipc: host
@@ -361,7 +361,7 @@ nodes:
       - id: d435i_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-suite-software/d435i:0.5.1
+          image: ghcr.io/rammp-org/rammp-suite-software/d435i:0.5.3
           privileged: true
           network_mode: host
           ipc: host
@@ -415,11 +415,9 @@ nodes:
       - id: tevs_gmsl_docker
         kind: docker
         container: &fisheye_container
-          # UNPINNED: rammp-suite-software#21 is not merged, so no gmsl release exists. The image is
-          # built on the robot (`make gmsl` in rammp-suite-software, which tags :dev) and never
-          # pulled. Pin to gmsl:<release> and drop pull_policy once #21 is released.
-          image: ghcr.io/rammp-org/rammp-suite-software/gmsl:dev
-          pull_policy: never
+          # 0.5.3 is the first release with gmsl (rammp-suite-software#21); its docker/gmsl differs from
+          # d173832 only in the base (rammp-base 2.4.0-jp6).
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl:0.5.3
           # V4L2 capture plus NVIDIA's capture, convert and JPEG elements (nvv4l2camerasrc,
           # nvvidconv, nvjpegenc), which the runtime mounts from the host.
           runtime: nvidia
@@ -594,7 +592,7 @@ nodes:
       - id: foxglove_bridge_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.1
+          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3
           network_mode: host
           ipc: host
           volumes:
@@ -635,7 +633,7 @@ nodes:
       - id: force
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.1
+          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -665,7 +663,7 @@ nodes:
       - id: everything
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.1
+          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1031,7 +1029,7 @@ nodes:
       - id: static_tf_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-tools/static_tf:0.3.1
+          image: ghcr.io/rammp-org/rammp-tools/static_tf:0.3.3
           network_mode: host
           ipc: host
           # No RMW_IMPLEMENTATION here: the image is built FROM rammp-base.
@@ -1175,7 +1173,7 @@ nodes:
       - id: xbox_pad
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-teleop:0.3.1
+          image: ghcr.io/rammp-org/rammp-teleop:0.3.3
           network_mode: host
           ipc: host
           privileged: true
@@ -1206,7 +1204,7 @@ nodes:
       - id: quest3
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-teleop:0.3.1
+          image: ghcr.io/rammp-org/rammp-teleop:0.3.3
           network_mode: host
           ipc: host
           privileged: true
@@ -1238,7 +1236,7 @@ nodes:
       - id: spacemouse
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-teleop:0.3.1
+          image: ghcr.io/rammp-org/rammp-teleop:0.3.3
           network_mode: host
           ipc: host
           volumes:
@@ -1269,9 +1267,10 @@ nodes:
       # (food container, drink cup, fridge, microwave, table), so consumers -- the Orchestrator first --
       # do not care which one is selected. Objects keep their instance_id ("microwave_2") while tracked.
       #
-      # NOT A RELEASE: rammp-perception has not cut one yet (it waits on rammp-interfaces-ros2's next
-      # tag). These pin the immutable sha-<commit> images CI published from its dev branch; replace with
-      # the first release tag. Every perception image here must come from the same build: since
+      # RF-DETR pins rammp-perception's first release, 0.1.0, which is tagged on dev's 5f12d6a. The other
+      # perception images are NOT A RELEASE: they pin the immutable sha-<commit> images CI published from
+      # that same commit; move them to a release tag as they ship. Every perception image here must come
+      # from the same commit: since
       # rammp-interfaces-ros2#16 (DetectedObject.size) the message's wire format changed, and a node
       # built against the old definition silently misreads messages from one built against the new.
       #
@@ -1282,7 +1281,7 @@ nodes:
       - id: yoloe_gpu
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-d393a0fb400e319cab1edf4666c91d1533dd1b24
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1310,7 +1309,7 @@ nodes:
       - id: yoloe_dla
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-d393a0fb400e319cab1edf4666c91d1533dd1b24
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1344,7 +1343,7 @@ nodes:
       - id: rfdetr
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/rfdetr:sha-d393a0fb400e319cab1edf4666c91d1533dd1b24
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1367,12 +1366,12 @@ nodes:
       # RF-DETR as above, feeding object_tracker's odom3d instead of the Orchestrator: thresholds of 0.10 and
       # tv as fridge evidence (classes_tracking.yaml), no tracker of its own, and published on
       # /perception/object_detections_raw. odom3d publishes /perception/object_detections, so select the two
-      # together. NOT A RELEASE pin, as above: dd9da01 is the first build carrying classes_tracking.yaml
-      # (rammp-perception#20), with the same interfaces (v2.1.0) as d393a0f.
+      # together. 0.1.0, the release of 5f12d6a, the commit the other perception images are pinned to,
+      # carries classes_tracking.yaml (rammp-perception#20) and interfaces v2.3.0 (rammp-perception#30).
       - id: rfdetr_tracking
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/rfdetr:sha-dd9da01134c598876f7bd8b6ac019d736fb1d62e
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1399,7 +1398,7 @@ nodes:
       - id: scene_segmenter_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-d393a0fb400e319cab1edf4666c91d1533dd1b24
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1419,8 +1418,8 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.sam3.yaml; NOT A RELEASE pin, as
-      # for scene_segmenter above. 35bc09c is d393a0f plus the baked-in weights (rammp-perception#5): same
-      # interfaces, so it pairs with the other perception images' d393a0f. Services
+      # for scene_segmenter above. 5f12d6a has the baked-in weights (rammp-perception#5) and is the same
+      # build as the other perception images. Services
       # /perception/sam3/{detect,start_tracking,stop_tracking,renew_tracking}; a session streams
       # ObjectDetections on /perception/sam3/object_detections and runs until stopped (leases are off).
       # Detect ~0.4-0.9 s; tracking ~12 Hz for one object.
@@ -1433,7 +1432,7 @@ nodes:
       - id: sam3_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/sam3:sha-35bc09c00aced70fbaf8fc8bccd164b07ffe546d
+          image: ghcr.io/rammp-org/rammp-perception/sam3:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1463,7 +1462,7 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin, the
-      # same build as scene_segmenter's rfdetr_tracking, which it must run with: that publishes
+      # same commit as scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a), which it must run with: that publishes
       # /perception/object_detections_raw, and this publishes /perception/object_detections. Each object is
       # tracked where it is in odom and re-projected into every camera frame from wheel odometry, so ids stay
       # put while the chair turns and an object that leaves view gets its old id back. CPU only, ~4 ms per
@@ -1482,7 +1481,7 @@ nodes:
       - id: odom3d
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-dd9da01134c598876f7bd8b6ac019d736fb1d62e
+          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1533,7 +1532,7 @@ nodes:
       - id: boxer
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/boxer:sha-d393a0fb400e319cab1edf4666c91d1533dd1b24
+          image: ghcr.io/rammp-org/rammp-perception/boxer:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1568,7 +1567,7 @@ nodes:
       - id: object_lifter_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-d393a0fb400e319cab1edf4666c91d1533dd1b24
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1816,7 +1815,7 @@ nodes:
     description: Robot-assisted feeding -- a capability engine the orchestrator drives, one bite per action
     select: single
     alternatives:
-      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.7.2, rammp-org/rammp-feeding) for the 2.0
+      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.8.3, rammp-org/rammp-feeding) for the 2.0
       # arm generation. A release pin: the fork's CI publishes `:<package.xml version>` (and `:latest`) on every merge
       # to main, so a PR moves the pin; rammp_feeding_latest below follows `:latest` instead.
       # Diverges from the fragment: the fleet DDS config and robot interface file (as every docker node here), the
@@ -1840,7 +1839,7 @@ nodes:
       - id: rammp_feeding_docker
         kind: docker
         container: &feeding_container
-          image: ghcr.io/rammp-org/rammp-feeding:0.7.2     # GHCR (the rammp-org fork), arm64
+          image: ghcr.io/rammp-org/rammp-feeding:0.8.3     # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1898,7 +1897,7 @@ nodes:
           - /setpoint/gripper
       # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
       # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
-      # pull fails). The daily profile stays on the 0.7.2 pin above.
+      # pull fails). The daily profile stays on the 0.8.3 pin above.
       - id: rammp_feeding_latest
         kind: docker
         container:
@@ -1913,7 +1912,7 @@ nodes:
       - id: feeding_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-feeding:0.7.2
+          image: ghcr.io/rammp-org/rammp-feeding:0.8.3
           network_mode: host
           ipc: host
           volumes:
@@ -1948,8 +1947,8 @@ nodes:
     description: Robot-assisted drinking -- a capability engine the orchestrator drives, one sip per action
     select: single
     alternatives:
-      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.1.6, rammp-org/rammp-drinking), on
-      # rammp-feeding 0.7.2's image. A release pin, as feeding's. Diverges from the fragment as feeding
+      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.2.4, rammp-org/rammp-drinking), which
+      # vendors rammp-feeding's source (205ebeb) into its own image. A release pin, as feeding's. Diverges from the fragment as feeding
       # does (fleet DDS, registry spelled out, no planner mount: its drink_world.yaml goes in the active robot's
       # curobo/task_worlds, which the planner reads through its /config/robot mount, as feeding's world does).
       # Shares feeding's /srv/rammp_feeding state: one site
@@ -1966,7 +1965,7 @@ nodes:
       - id: rammp_drinking_docker
         kind: docker
         container: &drinking_container
-          image: ghcr.io/rammp-org/rammp-drinking:0.1.6     # GHCR (the rammp-org fork), arm64 (on rammp-feeding 0.7.2's image)
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.4     # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -2016,7 +2015,7 @@ nodes:
           - /reset
       # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
       # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
-      # pull fails). The daily profile stays on the 0.1.6 pin above.
+      # pull fails). The daily profile stays on the 0.2.4 pin above.
       - id: rammp_drinking_latest
         kind: docker
         container:
@@ -2031,7 +2030,7 @@ nodes:
       - id: drinking_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-drinking:0.1.6
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.4
           network_mode: host
           ipc: host
           volumes:

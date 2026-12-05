@@ -1099,6 +1099,9 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - curobo_kernel_cache:/root/.cache
             - ./config/robots/current:/config/robot:ro
+            # The world files microwave_grab and microwave_place write (their worlds_dir) and hand to
+            # set_world by path: the same host directory at the same path as in their containers.
+            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
         params:
@@ -1131,6 +1134,7 @@ nodes:
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - curobo_kernel_cache:/root/.cache
             - ./config/robots/current:/config/robot:ro
+            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
         params:
@@ -3763,6 +3767,304 @@ nodes:
           - /rosout
           - /arm/robot_description
           - /microwave_place/sam3_overlay
+
+  - name: microwave_grab
+    description: Microwave grab -- take the container out of the open microwave (rammp-kitchen-capability-engines)
+    select: single
+    alternatives:
+      # Transcribed from rammp-kitchen-capability-engines' capabilities/microwave_grab/rammp-alternative.yaml
+      # (and .mock.yaml) at engines dev 029aa5b, diverging as the fridge node above says.
+      #
+      # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
+      # both cameras, object_lifter and sam3. profiles/daily.yaml brings all of them up.
+      #
+      # The take-out reads the door geometry the microwave node saves when it opens the door (door.json): open the
+      # door with that node first, and again after the wheelchair or the microwave moves.
+      #
+      # microwave_place offers the same `retrieve` button on a tupperware tap (its own, older take-out). With both
+      # nodes up under the orchestrator the tap has two engines answering it.
+      #
+      # Run ONE microwave_grab node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
+      # Send a goal as the fridge node shows, to /microwave_grab/execute_action with engine_id microwave_grab (action
+      # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/microwave_grab.
+      - id: microwave_grab_dev
+        kind: docker
+        ros_node_name: microwave_grab
+        container:
+          # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
+          # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab:dev
+          pull_policy: prefer_latest
+          network_mode: host
+          ipc: host
+          # The node's installed executable, as the image's CMD runs it; sheppy appends
+          # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
+          command: ["/module_ws/install/microwave_grab/lib/microwave_grab/microwave_grab_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          # state_dir: the plans, the start position and the descent recordings, kept across restarts.
+          # worlds_dir: cuRobo's world files, written here and loaded by the planner by their path, so it is
+          # mounted at the SAME path here and in the planner's container.
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+            # The active robot's config, as the planner mounts it: planner_config and microwave_base_layers
+            # name files in its curobo/.
+            - ./config/robots/current:/config/robot:ro
+            # The microwave node's data_dir on the host, read-only: door_geometry_file is its door.json.
+            - /home/snorlax/daily/data/microwave:/microwave_data:ro
+            - /home/snorlax/daily/data/microwave_grab:/config/microwave_grab
+            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds
+        params:
+          take_clear_min: 0.005  # 5 mm for local insertion, lift and withdrawal checks
+          door_geometry_file: /microwave_data/door.json
+          planner_config: /config/robot/curobo/planner.yaml
+          door_open_angle_deg: 90.0
+          door_alignment_m: 0.08
+          door_alignment_deg: 10.0
+          microwave_wall_m: 0.02
+          microwave_panel_width_m: 0.127  # 5 inches, to the right of the cavity
+          microwave_border_m: 0.0254  # 1 inch, above and below the cavity
+          microwave_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
+          ui_bridge_node_name: ui_bridge_node
+          record_bag: true
+          bag_frame_hz: 1.0
+          bag_state_hz: 25.0
+          # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
+          # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
+          # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
+          use_orchestrator: true
+          # flange face to the closed fingertips (m)
+          flange_to_tip: 0.17955
+          # contact: vz (m/s, + up) back up to this after moving down; 0.0 came 4.5 s late on the flatbot
+          vz_stop: -0.01
+          # the hold after contact, this far (m) below the contact point, while the gripper opens
+          hold_press: 0.003
+          # held in impedance at the start of the lowering this long (s); must end still
+          settle_s: 0.2
+          # contact more than this (m) above where the box's bottom meets the glass = not the glass
+          early_stop: 0.03
+          # joint impedance for the settle, lowering, hold, back-out and reset (one set: the stiffness never
+          # changes mid-place). Default: the driver's documented starting point (rammp_arm.IMPEDANCE)
+          impedance_kq: [80.0, 80.0, 80.0, 80.0, 30.0, 30.0, 30.0]
+          impedance_zeta: 0.5
+          impedance_torque_limit: [39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]
+          # the hand's speed where the glass should be (m/s): what the contact test was tuned at
+          lower_speed: 0.12
+          # the plans (plans/, last_plan.json), the start position and the descent recordings (descents/)
+          state_dir: /config/microwave_grab
+          # locate: the scene camera's depth and intrinsics (the 3D detections are not used)
+          depth_topic: /scene_camera/depth/image_rect_raw
+          camera_info_topic: /scene_camera/color/camera_info
+          detections_topic: /perception/object_detections_3d
+          # detect continuously until `frames` consecutive detected frames lie within agree_m / agree_deg of their
+          # median (at most timeout_s)
+          frames: 3
+          timeout_s: 20.0
+          agree_m: 0.01
+          agree_deg: 2.0
+          # SAM3's prompt for the whole oven (its outside, for the obstacles)
+          microwave_prompt: microwave
+          # the tool this far (m) over the turntable glass at the end of the line in, then lowered from there
+          above: 0.055
+          # the container's spot this far (m) back from the turntable's middle toward the opening, along the oven's axis
+          closer: 0.02
+          # the hand's heading off the oven's axis (deg, + = left), tried in this order; the first that passes wins
+          heading_offsets_deg: [0.0]
+          # before the transit, the hand moved this far (cm) level to its left (- = right), tried in this order
+          # (each with every heading); the first that passes wins
+          side_shifts_cm: [3.0, -3.0, 6.0, -6.0, 9.0, -9.0]
+          # the side shift and the transit: every arm and gripper link at least this far (m) from the microwave box
+          clear_min: 0.01
+          # the hand's tilt vs the start, anywhere on the transit and the lines (deg)
+          tilt_max_deg: 2.0
+          # cuRobo's world files go here; the planner's container must see this directory at the SAME path
+          worlds_dir: /home/snorlax/.ros/rammp_box_opening/worlds
+          # the hand's peak speed (m/s; position control, min-jerk: about half of it on average) on the approach
+          # (side shift + transit + line in, one motion) and the back-out
+          insert_speed: 0.16
+          # cuRobo approach: world path resolved by the planner, plus fraction of planned speed.
+          take_approach_world: /config/robot/curobo/world.yaml
+          take_approach_speed_scale: 0.3
+          take_exit_speed_scale: 0.3
+          take_pullback_m: 0.05
+          # Measured successful tupperware-detection pose, 2026-11-18.
+          take_home_joints: [0.5830700922169674, -0.746675268515478, -1.6893474753519921, -2.0094160288537477, -1.0276813740962787, -1.7364811655886498, -3.0368779584762042]
+          # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
+          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
+          fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
+          fridge_take_approach_world: /config/robot/curobo/world.yaml
+          fridge_grasp_up: 0.035
+          fridge_reach_in: 0.30
+          fridge_accept_unmodeled_door: false
+          # take_out: the wrist camera (colour, aligned depth, camera_info); the whole container is found on it
+          wrist_topics:
+            - /wrist_camera/color/image_raw
+            - /wrist_camera/depth/image_rect_raw
+            - /wrist_camera/color/camera_info
+          # SAM3 prompt: the whole container with its sleeve
+          container_prompt: food container together with its blue sleeve
+          sam3_threshold: 0.5
+          # Historical names: consecutive agreeing whole-container masks; no rim query.
+          rim_frames: 3
+          rim_mask_iou: 0.85
+          rim_timeout_s: 60.0
+          # the grasp: the tool frame this far (m) past the detected container point along the hand's heading (- = short of it) ...
+          grasp_depth: 0.0
+          # ... and this far (m) above it
+          grasp_up: 0.035
+          # the pre-grasp pose this far (m) back from the grasp along the hand's level heading: the line in's length
+          reach_in: 0.30
+          # the gripper's opening for the reach in (0 = fully open .. 1 closed)
+          grip_open: 0.0
+          # the last this far (m) of the line in, in joint impedance (a short stop to switch); position control before it,
+          # and from the gripper's close on
+          impedance_in: 0.10
+          # take_out's joint impedance (the driver caps kq at 400); torque limits: impedance_torque_limit
+          take_impedance_kq: [400.0, 400.0, 400.0, 400.0, 200.0, 200.0, 200.0]
+          take_impedance_zeta: 0.7
+          # the hand's peak speed (m/s) on that impedance part of the line in
+          impedance_speed: 0.08
+          # after closing: straight up this far (m), then the level line back out
+          take_lift: 0.02
+          # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
+          "arm.tool_z": 0.12
+          "arm.dt": 0.02
+          "arm.joint_speed": 0.85
+          "arm.cart_speed": 0.16
+          "arm.contact_joint_speed": 0.5
+          "arm.contact_cart_speed": 0.09
+          "arm.min_duration_s": 1.0
+          "arm.cart_step_m": 0.02
+          "arm.cart_step_deg": 5.0
+          "arm.rot_equiv_m": 0.15
+          "arm.max_knot_jump_deg": 20.0
+          "arm.path_tol_rad": 0.15
+          "arm.gripper_force": 0.5
+          "arm.gripper_speed": 0.5
+          "arm.frame": "arm_mount"
+          "arm.go_to_speed_scale": 0.3
+          "arm.go_to_timeout_s": 120.0
+          "arm.go_to_track_m": 0.01
+          "arm.go_to_track_deg": 2.0
+          "arm.max_ik_err": 0.02
+          "arm.max_step_jump_deg": 20.0
+          "arm.j6_guard_deg": 115.0
+          "arm.j4_guard_deg": 144.0
+          "arm.max_continuous_delta_deg": 170.0
+          "arm.keep_out_err": 9.0
+          "arm.ik_max_iterations": 200
+          "arm.clearance_query_m": 0.5
+          "arm.fingertip_open_rad": 0.0
+          "arm.finger_closed_rad": 0.7
+          "arm.state_wait_s": 10.0
+          "arm.state_stale_s": 0.5
+          "arm.diagnostics_stale_s": 3.0
+          "arm.goal_accept_s": 5.0
+          "arm.result_margin_s": 30.0
+          "arm.poll_s": 0.01
+          "arm.cancel_settle_s": 0.4
+          "arm.halt_status_wait_s": 0.2
+          "arm.planner_wait_s": 5.0
+          "arm.go_to_settle_s": 0.3
+          "arm.gripper_period_s": 0.02
+          "arm.gripper_moved": 0.002
+          "arm.gripper_judge_after_s": 0.5
+          "arm.gripper_still_s": 0.3
+          "arm.plan_timeout_s": 30.0
+          "arm.service_wait_s": 5.0
+          "arm.service_call_s": 30.0
+          "arm.stream_timeout_s": 0.1
+          "arm.publisher_match_s": 1.0
+          "arm.close_stream_wait_s": 1.0
+          "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
+          "arm.mock_urdf": ""
+        publishes: [/microwave_grab/status, /microwave_grab/sam3_overlay]
+        subscribes:
+          - /tf
+          - /tf_static
+          - /scene_camera/depth/image_rect_raw
+          - /scene_camera/color/camera_info
+          - /perception/object_detections_3d
+          - /wrist_camera/color/image_raw
+          - /wrist_camera/depth/image_rect_raw
+          - /wrist_camera/color/camera_info
+          - /joint_states
+          - /ee_state
+          - /gripper_state
+          - /diagnostics
+          - /rosout
+          - /arm/robot_description
+          - /microwave_grab/sam3_overlay
+      - id: microwave_grab_mock
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab:dev
+          network_mode: host
+          ipc: host
+          command: ["/module_ws/install/microwave_grab/lib/microwave_grab/microwave_grab_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        params:
+          take_clear_min: 0.005  # 5 mm for local insertion, lift and withdrawal checks
+          door_geometry_file: /microwave_data/door.json
+          planner_config: /config/robot/curobo/planner.yaml
+          door_open_angle_deg: 90.0
+          door_alignment_m: 0.08
+          door_alignment_deg: 10.0
+          microwave_wall_m: 0.02
+          microwave_panel_width_m: 0.127  # 5 inches, to the right of the cavity
+          microwave_border_m: 0.0254  # 1 inch, above and below the cavity
+          microwave_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
+          ui_bridge_node_name: ui_bridge_node
+          "arm.service_call_s": 30.0
+          record_bag: true
+          bag_frame_hz: 1.0
+          bag_state_hz: 25.0
+          mock: true
+          take_approach_world: /config/robot/curobo/world.yaml
+          take_approach_speed_scale: 0.3
+          take_exit_speed_scale: 0.3
+          take_pullback_m: 0.05
+          # Measured successful tupperware-detection pose, 2026-11-18.
+          take_home_joints: [0.5830700922169674, -0.746675268515478, -1.6893474753519921, -2.0094160288537477, -1.0276813740962787, -1.7364811655886498, -3.0368779584762042]
+          # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
+          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
+          fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
+          fridge_take_approach_world: /config/robot/curobo/world.yaml
+          fridge_grasp_up: 0.035
+          fridge_reach_in: 0.30
+          fridge_accept_unmodeled_door: false
+        publishes: [/microwave_grab/status, /microwave_grab/sam3_overlay]
+        subscribes:
+          - /tf
+          - /tf_static
+          - /scene_camera/depth/image_rect_raw
+          - /scene_camera/color/camera_info
+          - /perception/object_detections_3d
+          - /wrist_camera/color/image_raw
+          - /wrist_camera/depth/image_rect_raw
+          - /wrist_camera/color/camera_info
+          - /joint_states
+          - /ee_state
+          - /gripper_state
+          - /diagnostics
+          - /rosout
+          - /arm/robot_description
+          - /microwave_grab/sam3_overlay
 
   - name: place_container
     description: Place container -- put the held container down on the table (rammp-kitchen-capability-engines)

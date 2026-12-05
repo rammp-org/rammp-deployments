@@ -40,6 +40,7 @@ selections:
   fridge: fridge_dev
   grab_container: grab_container_dev
   microwave: microwave_dev
+  microwave_grab: microwave_grab_dev
   microwave_place: microwave_place_dev
   place_container: place_container_dev
   feeding: rammp_feeding_docker
@@ -63,6 +64,8 @@ overrides:
   grab_container:
     use_orchestrator: false
   microwave:
+    use_orchestrator: false
+  microwave_grab:
     use_orchestrator: false
   microwave_place:
     use_orchestrator: false

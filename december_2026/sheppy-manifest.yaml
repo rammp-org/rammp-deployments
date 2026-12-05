@@ -1484,9 +1484,12 @@ nodes:
     description: Stable ids and 3D boxes for the scene segmenter's objects, at camera rate -> /perception/object_detections
     select: single
     alternatives:
-      # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin, the
-      # same commit as scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a), which it must run with: that publishes
-      # /perception/object_detections_raw, and this publishes /perception/object_detections. Each object is
+      # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin: dev's
+      # 07bb8d1 (#29 the counter under the microwave, #32 two tables and a cup on a food container), newer than
+      # scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a) but built against the same rammp-interfaces-ros2 ref
+      # (v2.3.0, odom3d/Dockerfile INTERFACES_REF), so the two still read each other's messages. It must run
+      # with rfdetr_tracking: that publishes /perception/object_detections_raw, and this publishes
+      # /perception/object_detections. Each object is
       # tracked where it is in odom and re-projected into every camera frame from wheel odometry, so ids stay
       # put while the chair turns and an object that leaves view gets its old id back. CPU only, ~4 ms per
       # detection, <1 ms per frame. Known problems to tune: rammp-perception#24.
@@ -1504,7 +1507,7 @@ nodes:
       - id: odom3d
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-07bb8d1925db715b7ef6179c06de5ead2614b628
           network_mode: host
           ipc: host
           user: "1000:1000"

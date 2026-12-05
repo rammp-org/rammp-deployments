@@ -1290,10 +1290,10 @@ nodes:
       # (food container, drink cup, fridge, microwave, table), so consumers -- the Orchestrator first --
       # do not care which one is selected. Objects keep their instance_id ("microwave_2") while tracked.
       #
-      # RF-DETR pins rammp-perception's first release, 0.1.0, which is tagged on dev's 5f12d6a. The other
-      # perception images are NOT A RELEASE: they pin the immutable sha-<commit> images CI published from
-      # that same commit; move them to a release tag as they ship. Every perception image here must come
-      # from the same commit: since
+      # The perception images are NOT A RELEASE: they pin the immutable sha-<commit> images CI published from
+      # rammp-perception dev's 91fd9ba (rammp-perception#29, odom3d's table under the microwave; the last
+      # release, 0.1.0, is 5f12d6a); move them to a release tag as they ship. Every perception image here
+      # must come from the same commit: since
       # rammp-interfaces-ros2#16 (DetectedObject.size) the message's wire format changed, and a node
       # built against the old definition silently misreads messages from one built against the new.
       #
@@ -1304,7 +1304,7 @@ nodes:
       - id: yoloe_gpu
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1332,7 +1332,7 @@ nodes:
       - id: yoloe_dla
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1366,7 +1366,7 @@ nodes:
       - id: rfdetr
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1389,12 +1389,12 @@ nodes:
       # RF-DETR as above, feeding object_tracker's odom3d instead of the Orchestrator: thresholds of 0.10 and
       # tv as fridge evidence (classes_tracking.yaml), no tracker of its own, and published on
       # /perception/object_detections_raw. odom3d publishes /perception/object_detections, so select the two
-      # together. 0.1.0, the release of 5f12d6a, the commit the other perception images are pinned to,
+      # together. 91fd9ba, the commit the other perception images are pinned to,
       # carries classes_tracking.yaml (rammp-perception#20) and interfaces v2.3.0 (rammp-perception#30).
       - id: rfdetr_tracking
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1421,7 +1421,7 @@ nodes:
       - id: scene_segmenter_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1441,7 +1441,7 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.sam3.yaml; NOT A RELEASE pin, as
-      # for scene_segmenter above. 5f12d6a has the baked-in weights (rammp-perception#5) and is the same
+      # for scene_segmenter above. 91fd9ba has the baked-in weights (rammp-perception#5) and is the same
       # build as the other perception images. Services
       # /perception/sam3/{detect,start_tracking,stop_tracking,renew_tracking}; a session streams
       # ObjectDetections on /perception/sam3/object_detections and runs until stopped (leases are off).
@@ -1455,7 +1455,7 @@ nodes:
       - id: sam3_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/sam3:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/sam3:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1485,11 +1485,13 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin, the
-      # same commit as scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a), which it must run with: that publishes
+      # same commit as scene_segmenter's rfdetr_tracking (91fd9ba), which it must run with: that publishes
       # /perception/object_detections_raw, and this publishes /perception/object_detections. Each object is
       # tracked where it is in odom and re-projected into every camera frame from wheel odometry, so ids stay
-      # put while the chair turns and an object that leaves view gets its old id back. CPU only, ~4 ms per
-      # detection, <1 ms per frame. Known problems to tune: rammp-perception#24.
+      # put while the chair turns and an object that leaves view gets its old id back. The table is the counter
+      # under a confirmed microwave, found from depth (rammp-perception#29; tracker_params table_source: detector
+      # for the detector's tables). CPU only, 13-20 ms per detection on the Jetson, <1 ms per frame. Known
+      # problems to tune: rammp-perception#24.
       #
       # Output differs from the segmenter's: one message per camera frame; has_pose true, pose and size a
       # gravity-aligned 3D box in the camera's optical frame; no masks (mask_id 0, label_image empty).
@@ -1504,7 +1506,7 @@ nodes:
       - id: odom3d
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1555,7 +1557,7 @@ nodes:
       - id: boxer
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/boxer:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/boxer:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1590,7 +1592,7 @@ nodes:
       - id: object_lifter_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/yoloe:sha-91fd9ba0155785cda9fff9c30153b1bd2e5d5188
           network_mode: host
           ipc: host
           user: "1000:1000"

@@ -51,7 +51,7 @@ jobs:
       - name: Validate every robot config
         env:
           # Keep the tag in step with the static_tf image in the manifest.
-          STATIC_TF: https://raw.githubusercontent.com/rammp-org/rammp-tools/v0.2.0/docker/static_tf/static_tf.py
+          STATIC_TF: https://raw.githubusercontent.com/rammp-org/rammp-tools/v0.3.3/docker/static_tf/static_tf.py
         run: |
           shopt -s nullglob
           status=0

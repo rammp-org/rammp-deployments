@@ -1,9 +1,10 @@
 # Sheppy manifest for the December 2026 demo. Launch from the demo machine:
 #   sheppy december_2026/sheppy-manifest.yaml
 #
-# Cameras (including the chair's six GMSL fisheyes), the arm, the arm's TF, operator teleop and
-# perception (the always-on scene segmenter, SAM3 and 3D boxes for its objects) so far; the demo
-# modules land here as their module repos publish fragments.
+# Cameras (including the chair's six GMSL fisheyes), the arm, the arm's TF, operator teleop,
+# perception (the always-on scene segmenter, SAM3 and 3D boxes for its objects) and the 3D map
+# (nvblox, and its mesh streamed to the UI) so far; the demo modules land here as their module repos
+# publish fragments.
 #
 # Every node carries a mock alternative alongside the real one, so a profile
 # selecting only mocks runs on a workstation with no hardware attached. The
@@ -1583,6 +1584,81 @@ nodes:
         publishes:
           - /perception/object_detections_3d
 
+  - name: mapper
+    description: 3D map of what the scene camera has seen (nvblox TSDF) -> /nvblox_node/mesh and an ESDF slice
+    select: single
+    alternatives:
+      # Transcribed from rammp-org/rammp-mapping's rammp-alternative.nvblox.yaml. NOT A RELEASE pin: the
+      # repo has no release yet, so this runs :main, which CI pushes on every merge to main, pulled at every
+      # start (prefer_latest), as ui_bridge does. Move it to a release tag once there is one.
+      # Diverges from the fragment: the fleet DDS config and robot interface file, as every docker node here.
+      #
+      # nvblox (Isaac ROS 3.2.5) integrates the scene camera's depth, posed from TF, into a TSDF on the GPU
+      # and publishes its mesh as changed blocks (ui_map_stream sends them to the UI) and a 2D ESDF slice.
+      # The image's entrypoint also runs color_relay, which republishes the camera's bgr8 colour as rgb8
+      # (/scene_camera/color/image_rgb), the only colour nvblox reads. On the Orin with the 5 Dec kitchen bag
+      # (5 cm, decay off): nvblox_node ~30% of a core and 0.6-0.8 GB, the relay ~20-25% of a core, and no
+      # measurable change in the UI's GPU load.
+      #
+      # Needs the scene camera's depth registered to colour (the OAK's image_rect_raw is), TF from
+      # global_frame (odom) to the camera, and the host's VPI (JetPack's /opt/nvidia/vpi3), which
+      # nvblox_node links to and the image does not carry.
+      - id: mapper_nvblox
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-mapping/nvblox:main
+          pull_policy: prefer_latest
+          runtime: nvidia
+          network_mode: host
+          ipc: host
+          user: "1000:1000"
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - /opt/nvidia/vpi3:/opt/nvidia/vpi3:ro
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+            HOME: /tmp
+          # nvblox reads camera_0/{depth,color}/{image,camera_info}; these point it at the scene camera.
+          # The image's entrypoint hands the same arguments, and sheppy's params file, to both nodes.
+          command:
+            - --ros-args
+            - -r
+            - /camera_0/depth/image:=/scene_camera/depth/image_rect_raw
+            - -r
+            - /camera_0/depth/camera_info:=/scene_camera/depth/camera_info
+            - -r
+            - /camera_0/color/image:=/scene_camera/color/image_rgb
+            - -r
+            - /camera_0/color/camera_info:=/scene_camera/color/camera_info
+        params:
+          # color_relay
+          color_in: /scene_camera/color/image_raw
+          color_out: /scene_camera/color/image_rgb
+          # nvblox_node; the rest is nvblox_base.yaml then the image's config/nvblox.yaml (rammp-mapping README)
+          global_frame: odom
+          voxel_size: 0.05
+          # 0: keep what is out of view. nvblox's own default (5 Hz) forgets it within ~15 s. To be tuned.
+          decay_tsdf_rate_hz: 0.0
+          # Blocks further than this from base_link are dropped, once a second; < 0 keeps everything.
+          map_clearing_radius_m: 7.0
+          update_mesh_rate_hz: 5.0
+          esdf_mode: "2d"
+        publishes:
+          - /nvblox_node/mesh
+          - /nvblox_node/static_esdf_pointcloud
+          - /nvblox_node/static_map_slice
+          - /scene_camera/color/image_rgb
+        subscribes:
+          - /scene_camera/depth/image_rect_raw
+          - /scene_camera/depth/camera_info
+          - /scene_camera/color/image_raw
+          - /scene_camera/color/camera_info
+          - /tf
+          - /tf_static
+      # No mock: nvblox needs the GPU and a camera, and nothing here consumes its output but ui_map_stream.
+      # Leave this node unselected on a workstation.
+
   - name: unreal_ui
     description: The Unreal touchscreen UI (RammpUI) on the robot's own screen
     select: single
@@ -1756,6 +1832,58 @@ nodes:
           - /base/joint_states
           - /tf
           - /tf_static
+
+  - name: ui_map_stream
+    description: Sends the mapper's mesh, and the chair's pose in it, to the Unreal UI's 3D view
+    select: single
+    alternatives:
+      # Transcribed from rammp-UI-bridge's rammp-alternative.map-stream.yaml (rammp-UI-bridge#25). The same
+      # image and tag as ui_bridge; NOT IN :main until #25 merges, and this node does nothing useful before
+      # then (the executable is missing and the container exits). Diverges from the fragment: the fleet DDS
+      # config and robot interface file, and :main as ui_bridge has it.
+      #
+      # map_stream_node keeps the whole of the mapper's map and sends it to RammpUI (MESH_BLOCKS on RMSS
+      # channel 200, the port ui_bridge's camera stream uses): all of it whenever it connects, then the
+      # blocks that changed, twice a second. It also sends base_link's pose in the map's frame, from TF, so
+      # the UI (whose world is the chair's) places the map around the chair. Needs a RammpUI build with
+      # ARammsMapMesh (ramms-ui#100, ramms-streaming#14); an older one ignores the messages.
+      - id: ui_map_stream
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-ui-bridge:main
+          pull_policy: prefer_latest
+          network_mode: host
+          ipc: host
+          command: ["/module_ws/install/rammp_ui_bridge/lib/rammp_ui_bridge/map_stream_node"]
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+        params:
+          mesh_topic: "/nvblox_node/mesh"
+          ue_host: "127.0.0.1"
+          ue_stream_port: 30030
+          ue_stream_reconnect_period: 3.0
+          map_channel: 200
+          map_layer: "mesh"
+          # Empty: the mesh's own header.frame_id (the mapper's global_frame, odom).
+          map_frame: ""
+          base_frame: "base_link"
+          # 0: the block size / 8 (nvblox's blocks are 8 voxels a side).
+          voxel_size: 0.0
+          # nvblox re-meshes what it sees 5 times a second; twice a second sends each changed block at most
+          # twice (36k blocks over the kitchen bag's drive, against 66k at 5 Hz).
+          send_rate_hz: 2.0
+          pose_rate_hz: 15.0
+          max_message_kb: 256
+        publishes: []
+        subscribes:
+          - /nvblox_node/mesh
+          - /tf
+          - /tf_static
+      # No mock: it only forwards the mapper's mesh to the UI. ramms-map send (ramms-tools) stands in for it
+      # with a saved mesh, without ROS.
 
   - name: orchestrator
     description: Task orchestrator -- registers the capability engines, hands out arm/base/UI control, runs actions

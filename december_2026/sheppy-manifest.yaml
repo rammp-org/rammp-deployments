@@ -1946,8 +1946,9 @@ nodes:
     alternatives:
       # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.1.6, rammp-org/rammp-drinking), on
       # rammp-feeding 0.7.2's image. A release pin, as feeding's. Diverges from the fragment as feeding
-      # does (fleet DDS, registry spelled out, no planner mount: its drink_world.yaml goes to the planner by file
-      # path, so set_world fails until the module changes that). Shares feeding's /srv/rammp_feeding state: one site
+      # does (fleet DDS, registry spelled out, no planner mount: its drink_world.yaml goes in the active robot's
+      # curobo/task_worlds, which the planner reads through its /config/robot mount, as feeding's world does).
+      # Shares feeding's /srv/rammp_feeding state: one site
       # file, one wrist camera mount, one home pose. Attended only.
       # Transcribed from the drinking module's rammp-alternative.yaml. A capability engine (rammp-kitchen-capability-
       # engines' CapabilityEngine, engine id `drinking`): it registers with the orchestrator and moves the arm only in an
@@ -1975,7 +1976,7 @@ nodes:
             - /srv/rammp_feeding/config:/config     # the host's folders, owned by uid 1000 (rammp-feeding's docs/porting.md)
             - /srv/rammp_feeding/runs:/runs
             # The world it hands the planner, as feeding's (above): the planner reads it in its /config/robot mount, so
-            # set_world finds it without a planner mount (the "set_world fails" above predates this folder).
+            # set_world finds it without a planner mount.
             - ./config/robots/current/curobo/task_worlds:/planner_worlds
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml

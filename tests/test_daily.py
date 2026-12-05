@@ -199,11 +199,40 @@ def test_eating_engines_share_the_feeding_state(name):
     assert alt(name, EATING[name])["params"]["use_orchestrator"] is True
 
 
-@pytest.mark.parametrize("name", EATING)
-def test_eating_engines_write_their_world_where_the_planner_reads(name):
+def _profiles_running_the_eating_engines() -> list[tuple[str, str, str]]:
+    # (profile, node, alternative) for every profile that selects feeding or drinking
+    # on a real image (not the mocks, which plan nothing).
+    out = []
+    for path in sorted((DECEMBER / "profiles").glob("*.yaml")):
+        selections = yaml.safe_load(path.read_text()).get("selections") or {}
+        for name in EATING:
+            chosen = selections.get(name)
+            if chosen and not chosen.endswith("_mock"):
+                out.append((path.stem, name, chosen))
+    return out
+
+
+def test_the_eating_engines_run_in_daily_and_gen_1_5_full():
+    found = {(p, n) for p, n, _ in _profiles_running_the_eating_engines()}
+    assert {("daily", n) for n in EATING} | {
+        ("gen_1_5_full", n) for n in EATING
+    } <= found
+
+
+@pytest.mark.parametrize(
+    "profile,name,chosen",
+    _profiles_running_the_eating_engines(),
+    ids=lambda v: v if isinstance(v, str) else None,
+)
+def test_eating_engines_write_their_world_where_the_planner_reads(
+    profile, name, chosen
+):
     # set_world takes a path the planner opens, and the planner mounts only the
     # robot's config, at /config/robot: the world goes in its curobo/task_worlds.
-    container = alt(name, EATING[name])["container"]
+    # Checked on the alternative each profile selects (gen_1_5_full: the :latest
+    # ones, which take the pinned ones' container through its YAML anchor) against
+    # the planner that profile selects.
+    container = alt(name, chosen)["container"]
     assert (
         "./config/robots/current/curobo/task_worlds:/planner_worlds"
         in container["volumes"]
@@ -216,7 +245,10 @@ def test_eating_engines_write_their_world_where_the_planner_reads(name):
     assert sets["planner.world_file_in_planner"] == (
         f"/config/robot/curobo/task_worlds/{file.name}"
     )
-    planner = alt("planner", daily()["selections"]["planner"])["container"]
+    selections = yaml.safe_load(
+        (DECEMBER / "profiles" / f"{profile}.yaml").read_text()
+    )["selections"]
+    planner = alt("planner", selections["planner"])["container"]
     assert "./config/robots/current:/config/robot:ro" in planner["volumes"]
 
 

@@ -1267,9 +1267,10 @@ nodes:
       # (food container, drink cup, fridge, microwave, table), so consumers -- the Orchestrator first --
       # do not care which one is selected. Objects keep their instance_id ("microwave_2") while tracked.
       #
-      # NOT A RELEASE: rammp-perception has not cut one yet (it waits on rammp-interfaces-ros2's next
-      # tag). These pin the immutable sha-<commit> images CI published from its dev branch; replace with
-      # the first release tag. Every perception image here must come from the same build: since
+      # RF-DETR pins rammp-perception's first release, 0.1.0, which is tagged on dev's 5f12d6a. The other
+      # perception images are NOT A RELEASE: they pin the immutable sha-<commit> images CI published from
+      # that same commit; move them to a release tag as they ship. Every perception image here must come
+      # from the same commit: since
       # rammp-interfaces-ros2#16 (DetectedObject.size) the message's wire format changed, and a node
       # built against the old definition silently misreads messages from one built against the new.
       #
@@ -1342,7 +1343,7 @@ nodes:
       - id: rfdetr
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/rfdetr:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1365,12 +1366,12 @@ nodes:
       # RF-DETR as above, feeding object_tracker's odom3d instead of the Orchestrator: thresholds of 0.10 and
       # tv as fridge evidence (classes_tracking.yaml), no tracker of its own, and published on
       # /perception/object_detections_raw. odom3d publishes /perception/object_detections, so select the two
-      # together. NOT A RELEASE pin, as above: 5f12d6a, the same build as the other perception images,
+      # together. 0.1.0, the release of 5f12d6a, the commit the other perception images are pinned to,
       # carries classes_tracking.yaml (rammp-perception#20) and interfaces v2.3.0 (rammp-perception#30).
       - id: rfdetr_tracking
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/rfdetr:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1461,7 +1462,7 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin, the
-      # same build as scene_segmenter's rfdetr_tracking, which it must run with: that publishes
+      # same commit as scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a), which it must run with: that publishes
       # /perception/object_detections_raw, and this publishes /perception/object_detections. Each object is
       # tracked where it is in odom and re-projected into every camera frame from wheel odometry, so ids stay
       # put while the chair turns and an object that leaves view gets its old id back. CPU only, ~4 ms per

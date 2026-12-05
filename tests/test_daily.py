@@ -213,10 +213,10 @@ def _profiles_running_the_eating_engines() -> list[tuple[str, str, str]]:
     return out
 
 
-def test_the_eating_engines_run_in_daily_and_gen_1_5_full():
+def test_the_eating_engines_run_in_daily_and_1_gen_1_5_full():
     found = {(p, n) for p, n, _ in _profiles_running_the_eating_engines()}
     assert {("daily", n) for n in EATING} | {
-        ("gen_1_5_full", n) for n in EATING
+        ("1_gen_1_5_full", n) for n in EATING
     } <= found
 
 
@@ -230,7 +230,7 @@ def test_eating_engines_write_their_world_where_the_planner_reads(
 ):
     # set_world takes a path the planner opens, and the planner mounts only the
     # robot's config, at /config/robot: the world goes in its curobo/task_worlds.
-    # Checked on the alternative each profile selects (gen_1_5_full: the :latest
+    # Checked on the alternative each profile selects (1_gen_1_5_full: the :latest
     # ones, which take the pinned ones' container through its YAML anchor) against
     # the planner that profile selects.
     container = alt(name, chosen)["container"]

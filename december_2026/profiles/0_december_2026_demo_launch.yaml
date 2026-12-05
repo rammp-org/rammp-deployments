@@ -1,0 +1,84 @@
+# The December 2026 demo launch (snorlax, gen_1_5): profiles/1_gen_1_5_full.yaml with
+# every node except the capability engines pinned to a fixed version, so the
+# demo comes up the same way every time. The "0_" keeps it first in sheppy's
+# (alphabetical) profile list.
+#
+# Pinned: the arm, its description and the arm control panel on the
+# kinova-gen3-ros2 2.2.0 release, the planner on RAMMP-CuRobo 2.1.0 (they move
+# together: see the manifest's `arm` node), the UI on the RammpUI v0.3.0
+# release, the UI bridge and the orchestrator on the CI images of one commit
+# (neither has cut a release yet), and the cameras, foxglove, static_tf and
+# perception on the images the manifest already pins.
+# Not pinned yet: the engines (box_opening :dev; feeding and drinking :latest),
+# pulled at every start, as in 1_gen_1_5_full.
+# The release planner does not publish /rammp_curobo/collision_model, so the arm
+# control panel shows no collision overlay here (1_gen_1_5_full's nightly does).
+#
+# Everything else matches 1_gen_1_5_full.yaml; keep the two in step.
+#
+#   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
+#   scripts/install_ui.sh v0.3.0                                      # once per host, for unreal_ui
+#   sheppy up 0_december_2026_demo_launch --manifest december_2026/sheppy-manifest.yaml
+#
+# Attended only: this starts a driver that can move the arm (CONTRIBUTING.md).
+# The orchestrator moves nothing itself, but on start and after every action it
+# publishes /reset (the planner clears its world) and a DISABLE on
+# /base/drive_command (the chair drops to IDLE).
+# The arm control panel (http://snorlax:8090) moves nothing until someone uses
+# the page; its first command takes control of the arm from whoever has it.
+# Before bringing it up, stop anything that would run a second copy: the
+# kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
+# orchestrator_node.
+# box_opening is ARMED (allow_execute) for the touchscreen (its overrides below).
+description: December 2026 demo launch — 1_gen_1_5_full with every node but the engines pinned to a release
+selections:
+  scene_camera: oak_d_pro_w_docker
+  # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
+  # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
+  wrist_camera: oak_d_pro_puck_docker
+  foxglove: foxglove_bridge_docker
+  # One release for all three; see the manifest's `arm` node.
+  arm: kinova_gen3_driver
+  arm_state_publisher: kinova_gen3_description
+  planner: curobo_planner
+  static_tf: static_tf_docker
+  # odom3d tracks rfdetr_tracking's detections; the two run together.
+  scene_segmenter: rfdetr_tracking
+  object_tracker: odom3d
+  # Detects and tracks only for clients that ask, through /perception/sam3 services.
+  sam3: sam3_docker
+  # The UI stack, pinned: without the desktop (manifest: rammp_ui_bare_x_pinned).
+  unreal_ui: rammp_ui_bare_x_pinned
+  ui_bridge: ui_bridge_pinned
+  orchestrator: orchestrator_pinned
+  # Engines: not pinned yet.
+  box_opening: box_opening_dev
+  feeding: rammp_feeding_latest
+  drinking: rammp_drinking_latest
+  # The arm control panel's web page, on :8090.
+  arm_control_panel: kinova_gen3_panel
+  # The six GMSL fisheyes (see 1_gen_1_5_full.yaml).
+  fisheye_front_left: tevs_gmsl_docker
+  fisheye_front_right: tevs_gmsl_docker
+  fisheye_side_left: tevs_gmsl_docker
+  fisheye_side_right: tevs_gmsl_docker
+  fisheye_rear_left: tevs_gmsl_docker
+  fisheye_rear_right: tevs_gmsl_docker
+overrides:
+  planner:
+    # gen_1_5's own planner config, as in gen_1_5.yaml. `world` must be "": a
+    # non-empty one replaces the start-up world the config names.
+    config: /config/robot/curobo/planner.yaml
+    world: ""
+  object_tracker:
+    depth_topic: /scene_camera/depth/image_rect_raw
+    depth_slop_s: 0.005
+  box_opening:
+    # As in 1_gen_1_5_full.yaml (the reasons are there).
+    allow_execute: true
+    line_up: true
+    wrist_first: false
+    line_up_far_m: 0.8
+    speed_scale: 0.5
+    mission_frames: true
+    video: true

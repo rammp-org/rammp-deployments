@@ -11,7 +11,7 @@
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
-#   sheppy up gen_1_5_full --manifest december_2026/sheppy-manifest.yaml
+#   sheppy up 1_gen_1_5_full --manifest december_2026/sheppy-manifest.yaml
 #
 # Attended only: this starts a driver that can move the arm (CONTRIBUTING.md).
 # The orchestrator moves nothing itself, but on start and after every action it

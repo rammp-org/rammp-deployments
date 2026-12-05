@@ -41,7 +41,9 @@ if [ -z "$tag" ]; then
     echo "No release found in $repo. The test builds are drafts: is gh logged in as an account with write access?" >&2
     exit 1
 fi
-asset=$(gh release view "$tag" -R "$repo" --json assets --jq '.assets[].name | select(endswith("-LinuxArm64.zip"))')
+# Releases (v0.3.0 on) carry a Shipping and a Development build; Shipping is the one for the chair
+# (the release notes). A test build has only one.
+asset=$(gh release view "$tag" -R "$repo" --json assets --jq '[.assets[].name | select(endswith("-LinuxArm64.zip"))] | (map(select(contains("-Shipping-"))) + .)[0]')
 build=${asset%.zip}
 
 if [ -d "$root/$build" ]; then

@@ -1,5 +1,5 @@
 # gen_1_5 with the full touchscreen stack and experimental hook fridge.
-# Set up the robot and UI as for 1_gen_1_5_full, then run:
+# Set up the robot and UI as for gen_1_5_full, then run:
 # sheppy up gen_1_5_fridge_hook --manifest december_2026/sheppy-manifest.yaml
 # First merge the engine change and wait for CI to publish fridge_hook:dev.
 

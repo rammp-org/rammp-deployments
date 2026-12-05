@@ -124,3 +124,29 @@ A run is a stretch of samples no more than 120 s apart (the chair being on). The
 - total on time, and on time per day;
 - the mean voltage drop per hour and the lowest voltage;
 - each run's voltage on its own chart.
+
+## Touchscreen UI without the desktop
+
+Touch responds much better with no GNOME between the touchscreen and RammpUI: no compositor, gestures or on-screen
+keyboard. So this host boots to a text console, and sheppy's `unreal_ui` node (`rammp_ui_bare_x`) runs the build's
+`rammpui-x.sh`, which starts its own X server on `:0` with only RammpUI in it (rammp-ui README, "A session without
+the desktop"). `headless_ui.sh` sets the host up for it:
+
+```bash
+sudo december_2026/config/hosts/jetson-agx-orin/headless_ui.sh install   # once per flash, then reboot
+december_2026/config/hosts/jetson-agx-orin/headless_ui.sh check           # any time: ok/FAIL per piece, with the fix
+```
+
+- It installs `xinit`, `xserver-xorg-legacy` (`Xorg.wrap`), `x11-xserver-utils` (`xrandr`) and `xinput`.
+- It also installs GStreamer's WebRTC pieces, for streaming the UI off the robot: `python3-gi` and
+  `gir1.2-gst-plugins-bad-1.0` (the Python bindings and `webrtcbin`'s), `gstreamer1.0-plugins-good`, `-bad`, `-nice` (ICE)
+  and `-x` (X capture). Already set up? Re-run `install`: it installs whatever is missing and leaves the rest.
+- It writes `/etc/X11/Xwrapper.config` with `allowed_users=anybody` and `needs_root_rights=yes`. Started from an SSH
+  session or by sheppy, X has no console of its own, and the stock `allowed_users=console` refuses it.
+- It sets the boot target to `multi-user.target`. The desktop stops at the next reboot, or now with
+  `sudo systemctl stop gdm`. `rammpui-x.sh` refuses to start while another X server runs.
+- `undo` boots to the desktop again and puts the wrapper back to the package's defaults; the packages stay.
+
+The screen is rotated left (`RAMMP_ROTATE=left` in the manifest). The touchscreen (`ILITEK ILITEK-TP`) already reports
+in that orientation, so it needs no mapping: mapped to the rotated output with `xinput map-to-output`, touches land 90
+degrees off (snorlax, 2026-12-01).

@@ -23,6 +23,7 @@ ENGINES = (
     "fridge",
     "grab_container",
     "microwave",
+    "microwave_grab",
     "microwave_place",
     "place_container",
 )
@@ -79,9 +80,9 @@ def test_dev_alternatives_run_dev_with_prefer_latest(cap):
 
 
 @pytest.mark.parametrize("cap", ENGINES)
-def test_dev_alternatives_dry_run_by_default(cap):
+def test_dev_alternatives_armed_by_default(cap):
     params = alt(cap, f"{cap}_dev")["params"]
-    assert params["allow_execute"] is False
+    assert params["allow_execute"] is True
     assert params["use_orchestrator"] is True
 
 
@@ -146,17 +147,36 @@ def test_fridge_real_runs_a_local_tag_daily_never_pulls():
     assert container["pull_policy"] == "never"
 
 
-# The eating tasks: capability engines outside the engines repo, on Docker Hub with version tags
-# only, so the manifest pins a release and a PR moves the pin.
+# The eating tasks: capability engines outside the engines repo, published to GHCR by the rammp-org
+# forks on every merge to main. The default alternative pins a release (the daily profile runs it);
+# rammp_<name>_latest follows `:latest` and pulls it at every start.
 EATING = {"feeding": "rammp_feeding_docker", "drinking": "rammp_drinking_docker"}
 
 
 @pytest.mark.parametrize("name", EATING)
 def test_eating_engines_pin_a_release(name):
-    image = alt(name, EATING[name])["container"]["image"]
-    assert re.fullmatch(
-        rf"docker\.io/debajyotidasgupta/rammp-{name}:\d+\.\d+\.\d+", image
-    ), image
+    for alt_id in (EATING[name], f"{name}_mock"):
+        image = alt(name, alt_id)["container"]["image"]
+        assert re.fullmatch(
+            rf"ghcr\.io/rammp-org/rammp-{name}:\d+\.\d+\.\d+", image
+        ), image
+
+
+@pytest.mark.parametrize("name", EATING)
+def test_eating_engines_latest_follows_main(name):
+    pinned = alt(name, EATING[name])
+    latest = alt(name, f"rammp_{name}_latest")
+    assert latest["container"]["image"] == f"ghcr.io/rammp-org/rammp-{name}:latest"
+    assert latest["container"]["pull_policy"] == "prefer_latest"
+    # Everything but the image is the pinned alternative's.
+    for key in ("params", "subscribes", "publishes"):
+        assert latest[key] == pinned[key], key
+    rest = {
+        k: v
+        for k, v in latest["container"].items()
+        if k not in ("image", "pull_policy")
+    }
+    assert rest == {k: v for k, v in pinned["container"].items() if k != "image"}
 
 
 @pytest.mark.parametrize("name", EATING)
@@ -178,6 +198,65 @@ def test_eating_engines_share_the_feeding_state(name):
     assert "/srv/rammp_feeding/config:/config" in container["volumes"]
     assert "/srv/rammp_feeding/runs:/runs" in container["volumes"]
     assert alt(name, EATING[name])["params"]["use_orchestrator"] is True
+
+
+def _profiles_running_the_eating_engines() -> list[tuple[str, str, str]]:
+    # (profile, node, alternative) for every profile that selects feeding or drinking
+    # on a real image (not the mocks, which plan nothing).
+    out = []
+    for path in sorted((DECEMBER / "profiles").glob("*.yaml")):
+        selections = yaml.safe_load(path.read_text()).get("selections") or {}
+        for name in EATING:
+            chosen = selections.get(name)
+            if chosen and not chosen.endswith("_mock"):
+                out.append((path.stem, name, chosen))
+    return out
+
+
+def test_the_eating_engines_run_in_daily_and_gen_1_5_full():
+    found = {(p, n) for p, n, _ in _profiles_running_the_eating_engines()}
+    assert {("daily", n) for n in EATING} | {
+        ("gen_1_5_full", n) for n in EATING
+    } <= found
+
+
+@pytest.mark.parametrize(
+    "profile,name,chosen",
+    _profiles_running_the_eating_engines(),
+    ids=lambda v: v if isinstance(v, str) else None,
+)
+def test_eating_engines_write_their_world_where_the_planner_reads(
+    profile, name, chosen
+):
+    # set_world takes a path the planner opens, and the planner mounts only the
+    # robot's config, at /config/robot: the world goes in its curobo/task_worlds.
+    # Checked on the alternative each profile selects (gen_1_5_full: the :latest
+    # ones, which take the pinned ones' container through its YAML anchor) against
+    # the planner that profile selects.
+    container = alt(name, chosen)["container"]
+    assert (
+        "./config/robots/current/curobo/task_worlds:/planner_worlds"
+        in container["volumes"]
+    )
+    sets = dict(
+        s.split("=", 1) for s in container["environment"]["RAMMP_SET"].split(",")
+    )
+    file = Path(sets["planner.world_file"])
+    assert file.parent == Path("/planner_worlds")
+    assert sets["planner.world_file_in_planner"] == (
+        f"/config/robot/curobo/task_worlds/{file.name}"
+    )
+    selections = yaml.safe_load(
+        (DECEMBER / "profiles" / f"{profile}.yaml").read_text()
+    )["selections"]
+    planner = alt("planner", selections["planner"])["container"]
+    assert "./config/robots/current:/config/robot:ro" in planner["volumes"]
+
+
+def test_every_robot_has_a_task_worlds_folder():
+    for robot in (DECEMBER / "config" / "robots").iterdir():
+        if robot.is_dir() and not robot.is_symlink():
+            assert (robot / "curobo" / "task_worlds" / ".gitignore").is_file(), robot
 
 
 def test_daily_runs_the_eating_engines_standalone():

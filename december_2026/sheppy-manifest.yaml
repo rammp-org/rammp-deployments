@@ -1,8 +1,9 @@
 # Sheppy manifest for the December 2026 demo. Launch from the demo machine:
 #   sheppy december_2026/sheppy-manifest.yaml
 #
-# Cameras, the arm, the arm's TF, operator teleop and perception (the always-on scene segmenter, SAM3
-# and 3D boxes for its objects) so far; the demo modules land here as their module repos publish fragments.
+# Cameras (including the chair's six GMSL fisheyes), the arm, the arm's TF, operator teleop and
+# perception (the always-on scene segmenter, SAM3 and 3D boxes for its objects) so far; the demo
+# modules land here as their module repos publish fragments.
 #
 # Every node carries a mock alternative alongside the real one, so a profile
 # selecting only mocks runs on a workstation with no hardware attached. The
@@ -389,6 +390,200 @@ nodes:
         publishes:
           - /wrist_camera/color/image_raw
 
+  # The chair's six GMSL fisheyes (TechNexion VLS-GM2-AR0234-C-S191, 1920x1200, ~200° FOV), one
+  # node per camera. Names: fisheye_<front|side|rear>_<left|right>, left and right as seen sitting in
+  # the chair facing forward. Each is picked by its GMSL port (4 * deserializer + link), not by
+  # /dev/videoN, which follows probe order. Ports, the host's kernel setup (modules and device tree)
+  # and how the names were identified: rammp-suite-software gmsl/README.md.
+  #
+  # No mounts yet: transforms/cameras.yaml gets base_link -> fisheye_* once the rig is calibrated
+  # (rammp-suite-software calibration/fisheye). Until then each camera's TF tree (<name> ->
+  # <name>_optical_frame, published by the driver) is not attached to the robot.
+  #
+  # A camera that drops off its GMSL link mid-stream can panic the Jetson when it is restarted (an
+  # NVIDIA capture-driver bug, rammp-org/rammp-suite-software#22). The image guards it: a fisheye that
+  # failed after stream-on writes /dev/shm/rammp-gmsl/port<N>.failed and refuses to start again until
+  # the Jetson reboots, so a `sheppy up` that relaunches it gets an exit 1, not a second stream-on.
+  # The marker reaches the next container through `ipc: host`, which these nodes must keep.
+  - name: fisheye_front_left
+    description: GMSL fisheye, front, left (port 5)
+    select: single
+    alternatives:
+      # Transcribed from rammp-suite-software docker/gmsl/gmsl.yaml (feature/fisheye-bringup-14,
+      # d173832). Diverges from it: params set to what was tested on snorlax (30 fps, 1280x800
+      # JPEG, 12 ms exposure cap: 30 fps per camera, 5-10 ms latency, ~3% of the Jetson for six).
+      - id: tevs_gmsl_docker
+        kind: docker
+        container: &fisheye_container
+          # UNPINNED: rammp-suite-software#21 is not merged, so no gmsl release exists. The image is
+          # built on the robot (`make gmsl` in rammp-suite-software, which tags :dev) and never
+          # pulled. Pin to gmsl:<release> and drop pull_policy once #21 is released.
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl:dev
+          pull_policy: never
+          # V4L2 capture plus NVIDIA's capture, convert and JPEG elements (nvv4l2camerasrc,
+          # nvvidconv, nvjpegenc), which the runtime mounts from the host.
+          runtime: nvidia
+          privileged: true
+          network_mode: host
+          ipc: host
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - /dev:/dev
+          # gid 44 = video: /dev/video*, /dev/nvmap and /dev/nvgpu are root:video 0660.
+          user: "1000:44"
+          # render (gid 104 on snorlax, `getent group render`): NVIDIA's EGL opens
+          # /dev/dri/renderD128; without it the JPEG path fails ("EGL failed to initialize").
+          group_add: ["104"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+            HOME: /tmp
+          # The image's entrypoint runs the node with its defaults; only the rename is appended.
+          # The node name sets the topics (/<name>/...) and the frames (<name>, <name>_optical_frame).
+          command: [--ros-args, -r, __node:=fisheye_front_left]
+        params: &fisheye_params
+          # Which camera: its GMSL port, 0-7. Exits 1 if the port has no camera.
+          port: 5
+          # Capture mode: 1920x1200 is the full sensor. Another aspect ratio (1920x1080, 640x480) needs a
+          # calibration at that size: the node refuses one that doesn't match camera_info_url's.
+          width: 1920
+          height: 1200
+          fps: 30
+          # image_raw/compressed: JPEG on the Jetson's NVJPG, scaled on the VIC first. 0.667 = 1280x800,
+          # ~110 KB a frame at quality 75. 1.0 for full-size frames (calibration recordings).
+          jpeg_quality: 75
+          jpeg_scale: 0.667
+          # image_raw (bgr8) scaled by this; 0 = no raw topic. Raw cost most of a node's CPU and arrived
+          # ~0.5 s late over DDS: only for a consumer that can't decode JPEG.
+          raw_scale: 0.0
+          # Auto exposure's upper limit, microseconds: less delay and motion blur, more noise in dim light.
+          # 0 = the sensor's own (33333).
+          max_exposure_us: 12000
+          # Kannala-Brandt intrinsics, ROS camera_calibration yaml. Empty = the S191 lens' nominal values
+          # (f 727 px at 1920x1200), not a calibration.
+          camera_info_url: ""
+          # Exit 1 with no frame within ready_timeout s of start, or none for stall_timeout s after.
+          ready_timeout: 20.0
+          stall_timeout: 5.0
+        publishes:
+          - /fisheye_front_left/image_raw/compressed
+          - /fisheye_front_left/camera_info
+      - id: fisheye_front_left_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_front_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_front_left/image_raw/compressed
+
+  - name: fisheye_front_right
+    description: GMSL fisheye, front, right (port 2)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 2.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_front_right]
+        params:
+          <<: *fisheye_params
+          port: 2
+        publishes:
+          - /fisheye_front_right/image_raw/compressed
+          - /fisheye_front_right/camera_info
+      - id: fisheye_front_right_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_front_right/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_front_right/image_raw/compressed
+
+  - name: fisheye_side_left
+    description: GMSL fisheye, side, left (port 6)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 6.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_side_left]
+        params:
+          <<: *fisheye_params
+          port: 6
+        publishes:
+          - /fisheye_side_left/image_raw/compressed
+          - /fisheye_side_left/camera_info
+      - id: fisheye_side_left_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_side_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_side_left/image_raw/compressed
+
+  - name: fisheye_side_right
+    description: GMSL fisheye, side, right (port 3)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 3.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_side_right]
+        params:
+          <<: *fisheye_params
+          port: 3
+        publishes:
+          - /fisheye_side_right/image_raw/compressed
+          - /fisheye_side_right/camera_info
+      - id: fisheye_side_right_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_side_right/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_side_right/image_raw/compressed
+
+  - name: fisheye_rear_left
+    description: GMSL fisheye, rear, left (port 4)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 4.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_rear_left]
+        params:
+          <<: *fisheye_params
+          port: 4
+        publishes:
+          - /fisheye_rear_left/image_raw/compressed
+          - /fisheye_rear_left/camera_info
+      - id: fisheye_rear_left_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_rear_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_rear_left/image_raw/compressed
+
+  - name: fisheye_rear_right
+    description: GMSL fisheye, rear, right (port 1)
+    select: single
+    alternatives:
+      # As fisheye_front_left, on port 1.
+      - id: tevs_gmsl_docker
+        kind: docker
+        container:
+          <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_rear_right]
+        params:
+          <<: *fisheye_params
+          port: 1
+        publishes:
+          - /fisheye_rear_right/image_raw/compressed
+          - /fisheye_rear_right/camera_info
+      - id: fisheye_rear_right_mock
+        kind: process
+        command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_rear_right/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
+        publishes:
+          - /fisheye_rear_right/image_raw/compressed
+
   - name: foxglove
     description: Foxglove bridge — WebSocket on :8765 for inspecting the graph
     select: single
@@ -667,7 +862,7 @@ nodes:
         publishes:
           - /joint_states
 
-  - name: arm_panel
+  - name: arm_control_panel
     description: Arm control panel — web page and WebSocket on :8090 for jogging and checking the arm
     select: single
     alternatives:
@@ -679,12 +874,14 @@ nodes:
       # the first command it sends, and the page has its own e-stop button
       # (source name arm_panel). Attended only, like the arm.
       #
-      # NO PROFILE SELECTS THIS NODE. A tool you start by hand next to a
-      # running stack: `sheppy up <profile>` first, then `sheppy`, highlight
-      # arm_panel, Enter, Enter on kinova_gen3_panel_nightly, `space`. Do not
-      # run `sheppy up` again while you use it: `up` stops every node the
-      # profile does not select, this one included. (sheppy has no flag to
-      # start a single node headless.)
+      # gen_1_5_full selects it. With any other profile it is a tool you start
+      # by hand next to a running stack: `sheppy up <profile>` first, then
+      # `sheppy`, highlight arm_control_panel, Enter, Enter on
+      # kinova_gen3_panel_nightly, `space`. Do not run `sheppy up` again while
+      # you use it: `up` stops every node the profile does not select, this one
+      # included. (sheppy has no flag to start a single node headless.)
+      # The sheppy node is arm_control_panel; the ROS node (and the e-stop
+      # source) stays arm_panel, the name the package gives it.
       #
       # THE IMAGE NEEDS THE PANEL. `:nightly` carries kinova_gen3_panel only
       # once it has merged to kinova-gen3-ros2 and a nightly was built; before
@@ -902,6 +1099,9 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - curobo_kernel_cache:/root/.cache
             - ./config/robots/current:/config/robot:ro
+            # The world files microwave_grab and microwave_place write (their worlds_dir) and hand to
+            # set_world by path: the same host directory at the same path as in their containers.
+            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
         params:
@@ -934,6 +1134,7 @@ nodes:
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - curobo_kernel_cache:/root/.cache
             - ./config/robots/current:/config/robot:ro
+            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
         params:
@@ -1415,6 +1616,30 @@ nodes:
         command: "cd /opt/rammp/ui/latest && LD_LIBRARY_PATH=/opt/rammp/ui/vulkan-loader DISPLAY=:0 XAUTHORITY=${XAUTHORITY:-/run/user/$(id -u)/gdm/Xauthority} exec ./RammpUI-Arm64.sh '-ExecCmds=t.MaxFPS 24'"
         publishes: []
         subscribes: []
+      # The same build without the desktop (touch works better with no GNOME in
+      # between), for a host that boots to a text console and lets X start over
+      # ssh: config/hosts/jetson-agx-orin/headless_ui.sh install sets that up
+      # (its README, "Touchscreen UI without the desktop"). rammpui-x.sh, in
+      # every rammp-ui build from test-main-8ad5a7a on, starts its own X server
+      # on :0 (vt7) with only RammpUI in it; quitting the UI ends it. It refuses
+      # to start while another X server runs, so not with the desktop up.
+      # RAMMP_ROTATE=left: snorlax's screen, as GNOME had it. The touchscreen
+      # (ILITEK ILITEK-TP) already reports in that orientation and needs no
+      # mapping; rammpui-x.sh maps only inputs named "touch", so leave
+      # RAMMP_TOUCH unset (mapped, touches land 90 degrees off; snorlax,
+      # 2026-12-01). RAMMP_VULKAN_LOADER_DIR: the launch script puts it first on
+      # LD_LIBRARY_PATH.
+      # RAMMP_STREAM=1: also runs rammpui-stream.sh in the session (builds from
+      # test-main-28db32d on; older ones ignore it), so any browser on the
+      # robot's network can watch the UI at http://<host>:8080/ and take control
+      # of it. Needs the GStreamer packages headless_ui.sh install adds.
+      # RAMMP_STREAM_ARGS passes it options (--no-control, --key; rammp-ui
+      # README, "Streaming the UI to other devices").
+      - id: rammp_ui_bare_x
+        kind: process
+        command: "cd /opt/rammp/ui/latest && RAMMP_ROTATE=left RAMMP_VULKAN_LOADER_DIR=/opt/rammp/ui/vulkan-loader RAMMP_STREAM=1 exec ./rammpui-x.sh '-ExecCmds=t.MaxFPS 24'"
+        publishes: []
+        subscribes: []
       # No mock: not a ROS node, nothing in the graph consumes it.
 
   - name: ui_bridge
@@ -1473,7 +1698,10 @@ nodes:
           # preset by that name exists.
           ue_preset: "RCPS"
           ue_log_level: "INFO"
-          # Legacy tap path for older UI builds; taps arrive through PollUIEvents at the rate below.
+          # How taps reach the bridge (rammp-UI-bridge#19): "notify" (UE pushes UIEventsJson changes
+          # over the WebSocket) or "poll" (the PollUIEvents loop at ue_ui_event_poll_rate_hz).
+          ue_ui_events_mode: "notify"
+          # Legacy tap path for older UI builds.
           ue_user_input_property_label: "LastUIEventJSON"
           ue_ui_event_poll_rate_hz: 15.0
           connection_publish_period: 1.0
@@ -1511,6 +1739,20 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /scene_camera/depth/camera_info
           - /engine_overlay/image_raw
+          # camera_stream_node's fisheye layer (rammp-UI-bridge#23): the chair's six GMSL fisheyes, at the
+          # node's defaults (fisheye_cameras, /{name}/image_raw/compressed, /{name}/camera_info).
+          - /fisheye_front_left/image_raw/compressed
+          - /fisheye_front_left/camera_info
+          - /fisheye_front_right/image_raw/compressed
+          - /fisheye_front_right/camera_info
+          - /fisheye_side_left/image_raw/compressed
+          - /fisheye_side_left/camera_info
+          - /fisheye_side_right/image_raw/compressed
+          - /fisheye_side_right/camera_info
+          - /fisheye_rear_left/image_raw/compressed
+          - /fisheye_rear_left/camera_info
+          - /fisheye_rear_right/image_raw/compressed
+          - /fisheye_rear_right/camera_info
           - /joint_states
           - /base/joint_states
           - /tf
@@ -1574,12 +1816,14 @@ nodes:
     description: Robot-assisted feeding -- a capability engine the orchestrator drives, one bite per action
     select: single
     alternatives:
-      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.6.3, debajyotidasgupta/rammp-feeding) for the 2.0
-      # arm generation. A release pin: the module publishes version tags only, so a PR moves the pin when it releases.
+      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.7.2, rammp-org/rammp-feeding) for the 2.0
+      # arm generation. A release pin: the fork's CI publishes `:<package.xml version>` (and `:latest`) on every merge
+      # to main, so a PR moves the pin; rammp_feeding_latest below follows `:latest` instead.
       # Diverges from the fragment: the fleet DDS config and robot interface file (as every docker node here), the
       # image's registry spelled out, and NO planner mount. The fragment has both planners mount
       # /srv/rammp_feeding/config at /feeding because it hands cuRobo its world as a file path; the shared planner is
-      # not changed for one module, so its set_world fails until the module hands worlds over another way.
+      # not changed for one module. Instead the module writes its world into the active robot's
+      # curobo/task_worlds, which the planner already sees through its /config/robot mount (RAMMP_SET below).
       #
       # Attended only, and only on a robot set up per rammp-feeding's docs/porting.md: its site file, captured poses
       # and calibrations in the host's /srv/rammp_feeding/config (owned by uid 1000), which drinking shares.
@@ -1595,29 +1839,37 @@ nodes:
       # planner's comes back as the action ends.
       - id: rammp_feeding_docker
         kind: docker
-        container:
-          image: docker.io/debajyotidasgupta/rammp-feeding:0.6.3     # Docker Hub, arm64
+        container: &feeding_container
+          image: ghcr.io/rammp-org/rammp-feeding:0.7.2     # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
           # State across runs (patterns/storing-state-across-runs): local.yaml, the captured poses, the wrist camera's
-          # measured mount, the scene camera's measured pose and latest reading, the world it hands the planner. The run
-          # record beside it (only with `record` on).
+          # measured mount, the scene camera's measured pose and latest reading. The run record beside it (only with
+          # `record` on).
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /srv/rammp_feeding/config:/config     # the host's folders, owned by uid 1000 (docs/porting.md)
             - /srv/rammp_feeding/runs:/runs
+            # The world it hands the planner (set_world takes a path the PLANNER opens): written here, read by the
+            # planner as /config/robot/curobo/task_worlds/feeding_world.yaml, inside the robot config it already
+            # mounts. The folder is in the repo (its .gitignore), so it exists, owned by the checkout's user.
+            - ./config/robots/current/curobo/task_worlds:/planner_worlds
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
+            # Where that world goes, as the module writes it and as the planner reads it. RAMMP_SET is applied over
+            # the site's local.yaml, and under the `config` param, so a profile's `config` still adds to it.
+            RAMMP_SET: >-
+              planner.world_file=/planner_worlds/feeding_world.yaml,planner.world_file_in_planner=/config/robot/curobo/task_worlds/feeding_world.yaml
           # The node's executable (sheppy appends --ros-args --params-file with the params below)
           command: ["/module_ws/install/rammp_feeding/lib/rammp_feeding/feeding_node"]
         # Per robot, overridable from a profile (docs/interface.md, Parameters). The defaults are the December demo
         # robot's cameras (OAK-D Pro on the wrist, OAK-D Pro W on the scene).
-        params:
+        params: &feeding_params
           use_orchestrator: true
           state_dir: /config
           runs_dir: /runs
@@ -1626,7 +1878,7 @@ nodes:
           scene_camera_profile: oak_d_pro_w
           config: ""                          # any other setting, "a.b=1,c=[1, 2]"
         # (the cameras' topics: the selected camera profiles', config/camera/*.yaml; these are the defaults')
-        subscribes:
+        subscribes: &feeding_subscribes
           - /arm/robot_description
           - /joint_states
           - /control_status
@@ -1639,17 +1891,29 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /gripper_state
-        publishes:
+        publishes: &feeding_publishes
           - /feeding/status
           - /tf_static
           - /reset
           - /setpoint/gripper
+      # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
+      # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
+      # pull fails). The daily profile stays on the 0.7.2 pin above.
+      - id: rammp_feeding_latest
+        kind: docker
+        container:
+          <<: *feeding_container
+          image: ghcr.io/rammp-org/rammp-feeding:latest
+          pull_policy: prefer_latest
+        params: *feeding_params
+        subscribes: *feeding_subscribes
+        publishes: *feeding_publishes
       # The real alternative's interface with no hardware: the same node with mock:=true (it registers and answers
       # every action at once; nothing moves).
       - id: feeding_mock
         kind: docker
         container:
-          image: docker.io/debajyotidasgupta/rammp-feeding:0.6.3
+          image: ghcr.io/rammp-org/rammp-feeding:0.7.2
           network_mode: host
           ipc: host
           volumes:
@@ -1684,11 +1948,12 @@ nodes:
     description: Robot-assisted drinking -- a capability engine the orchestrator drives, one sip per action
     select: single
     alternatives:
-      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.1.4, debajyotidasgupta/rammp-drinking), on
-      # rammp-feeding 0.6.3's image. A release pin, as feeding's. Diverges from the fragment as feeding does (fleet DDS,
-      # registry spelled out, no planner mount: its drink_world.yaml goes to the planner by file path, so set_world
-      # fails until the module changes that). Shares feeding's /srv/rammp_feeding state: one site file, one wrist
-      # camera mount, one home pose. Attended only.
+      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.1.6, rammp-org/rammp-drinking), on
+      # rammp-feeding 0.7.2's image. A release pin, as feeding's. Diverges from the fragment as feeding
+      # does (fleet DDS, registry spelled out, no planner mount: its drink_world.yaml goes in the active robot's
+      # curobo/task_worlds, which the planner reads through its /config/robot mount, as feeding's world does).
+      # Shares feeding's /srv/rammp_feeding state: one site
+      # file, one wrist camera mount, one home pose. Attended only.
       # Transcribed from the drinking module's rammp-alternative.yaml. A capability engine (rammp-kitchen-capability-
       # engines' CapabilityEngine, engine id `drinking`): it registers with the orchestrator and moves the arm only in an
       # action the orchestrator starts (pick_up_drink, give_sip, put_down_drink; docs/interface.md). It moves the arm only
@@ -1700,29 +1965,34 @@ nodes:
       # everyone: its own world goes in only while an action plans, and the planner's own comes back as the action ends.
       - id: rammp_drinking_docker
         kind: docker
-        container:
-          image: docker.io/debajyotidasgupta/rammp-drinking:0.1.4     # Docker Hub, arm64 (on rammp-feeding 0.6.3's image)
+        container: &drinking_container
+          image: ghcr.io/rammp-org/rammp-drinking:0.1.6     # GHCR (the rammp-org fork), arm64 (on rammp-feeding 0.7.2's image)
           network_mode: host
           ipc: host
           user: "1000:1000"
           # The state shared with rammp-feeding (patterns/storing-state-across-runs): the site file, the wrist camera's
           # mount, the arm poses (drink_gaze, drink_hold, drink_deliver beside feeding's), the cup this session
-          # (drink_state.json), the world it hands the planner; the run record beside it (only with `record` on).
+          # (drink_state.json); the run record beside it (only with `record` on).
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /srv/rammp_feeding/config:/config     # the host's folders, owned by uid 1000 (rammp-feeding's docs/porting.md)
             - /srv/rammp_feeding/runs:/runs
+            # The world it hands the planner, as feeding's (above): the planner reads it in its /config/robot mount, so
+            # set_world finds it without a planner mount.
+            - ./config/robots/current/curobo/task_worlds:/planner_worlds
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
+            RAMMP_SET: >-
+              planner.world_file=/planner_worlds/drink_world.yaml,planner.world_file_in_planner=/config/robot/curobo/task_worlds/drink_world.yaml
           # The node's executable (sheppy appends --ros-args --params-file with the params below)
           command: ["/module_ws/install/rammp_drinking/lib/rammp_drinking/drinking_node"]
         # Per robot, overridable from a profile (docs/interface.md, Parameters). The default is the December demo robot's
         # wrist camera (OAK-D Pro).
-        params:
+        params: &drinking_params
           use_orchestrator: true
           state_dir: /config
           runs_dir: /runs
@@ -1730,7 +2000,7 @@ nodes:
           camera_profile: oak_d_pro
           config: ""                          # any other setting, "a.b=1,c=[1, 2]"
         # (the camera's topics: the selected camera profile's, rammp_feeding's config/camera/*.yaml; these are the default's)
-        subscribes:
+        subscribes: &drinking_subscribes
           - /arm/robot_description
           - /joint_states
           - /control_status
@@ -1740,16 +2010,28 @@ nodes:
           - /wrist_camera/color/image_raw
           - /wrist_camera/color/camera_info
           - /wrist_camera/depth/image_rect_raw
-        publishes:
+        publishes: &drinking_publishes
           - /drinking/status
           - /setpoint/gripper
           - /reset
+      # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
+      # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
+      # pull fails). The daily profile stays on the 0.1.6 pin above.
+      - id: rammp_drinking_latest
+        kind: docker
+        container:
+          <<: *drinking_container
+          image: ghcr.io/rammp-org/rammp-drinking:latest
+          pull_policy: prefer_latest
+        params: *drinking_params
+        subscribes: *drinking_subscribes
+        publishes: *drinking_publishes
       # The real alternative's interface with no hardware: the same node with mock:=true (it registers and answers
       # every action at once; nothing moves).
       - id: drinking_mock
         kind: docker
         container:
-          image: docker.io/debajyotidasgupta/rammp-drinking:0.1.4
+          image: ghcr.io/rammp-org/rammp-drinking:0.1.6
           network_mode: host
           ipc: host
           volumes:
@@ -1793,8 +2075,9 @@ nodes:
       # every goal and drive the arm against each other (11-05 on snorlax). Stop any `docker run`
       # fridge container before bringing this up.
       #
-      # allow_execute false makes every goal a dry run (detect, plan, gate; nothing moves). Flip it in
-      # the TUI (`p`) only for an attended run, someone on the e-stop -- never in a profile.
+      # allow_execute is true by default, so the node comes up armed: bring it up only with someone on
+      # the e-stop. Flip it to false in the TUI (`p`) to make every goal a dry run (detect, plan, gate;
+      # nothing moves).
       #
       # Send a goal from december_2026/ on the robot (the image carries the action type):
       #   docker run --rm --network host --ipc host -e ROS_DOMAIN_ID=0 \
@@ -1838,8 +2121,8 @@ nodes:
             - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2014,8 +2297,8 @@ nodes:
             - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2160,6 +2443,280 @@ nodes:
           - /wrist_camera/infra2/image_rect_raw
           - /wrist_camera/infra2/camera_info
           - /perception/object_detections_3d
+      # Experimental hook pull from capabilities/fridge_hook/rammp-alternative.yaml.
+      # The first dev image is published when the engine change merges.
+      - id: fridge_hook
+        tier: experimental
+        kind: docker
+        ros_node_name: fridge
+        container:
+          # :dev is mutable and overwritten on every merge to dev. A demo profile needs
+          # a release tag or digest; `tier: demo-ready` is rejected without one.
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook:dev
+          network_mode: host
+          ipc: host
+          # Runs the same node as the image's CMD, without the launch file. sheppy
+          # appends `--ros-args --params-file` to the command; with no command, those
+          # args replace the CMD and the node never starts. Run the node's executable
+          # (`ros2 run`), never `ros2 launch`, which rejects them.
+          command: ["ros2", "run", "fridge_hook", "fridge_node"]
+          # Join the fleet DDS graph on the configured robot interface, as fridge_real does.
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          # The door geometry and grasp the open saves (the close reads them back) and every run's log:
+          # kept on the host, across container restarts.
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+            - /tmp/fridge_hook_data:/fridge_data
+            # The fridge's collision world for the cuRobo planner, written here and loaded by the planner
+            # (set_world with its path): the planner container must mount the same host directory at the same
+            # path (planner_world_dir), read-only is enough.
+            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
+            # Same robot config and chair layer files as the planner, for door-sweep preflight.
+            - ./config/robots/current:/config/robot:ro
+        # Defaults for every value a deployment may change per robot or from the sheppy
+        # TUI; a profile can override only keys listed here. Hosts, ports and file
+        # paths go here too, never hard-coded in the node.
+        params:
+          use_orchestrator: true
+          mock: false
+          open_profile: hook
+          open_hook_fallback: false
+          open_speed: 0.6
+          open_grasp_offset_m: 0.02
+          open_base_moves: false
+          # An open with no goal options requests execution. allow_execute still gates it.
+          open_execute: true
+          open_hook_firm_deg: 8.0
+          open_hook_relax_force_n: 13.0
+          open_hook_force: 0.02
+          open_hook_tilt_deg: 5
+          open_grasp_deeper_m: 0.02
+          open_hook_lineup_m: 0.08
+          open_hook_lags_deg: [65.0, 60.0, 55.0, 45.0]
+          open_hook_home_preset: ""
+          # Before the hook's jaws open, hold the arm at its measured joints in position control: one 0.1 s
+          # trajectory at the joints just measured (no streaming session), sent only when that reading is under
+          # 0.1 s old and no joint is over 3 deg/s. A hold the driver accepts and then fails, or that ends over
+          # 0.2 deg from those joints, stops with the jaws closed (recover with release_only); one rejected before
+          # anything is sent opens the jaws as with false. false: the jaws open under the pull's impedance.
+          # NOT CLEARED FOR USE ON THE ARM: measured in simulation only, and a driver halt during the hold can
+          # command joints cached at the end of the pull while the bar is gripped. Keep false.
+          open_hook_hold_before_release: false
+          # Planning speed (all off: as before). open_swing_checks stretch: the swing's per-pose door checks
+          # that share one door world go to cuRobo as the legs of one request (pose: a request each).
+          # open_fresh_start_frame true: the run's start frame is the first one captured after the goal, not
+          # the camera's last frame of the action before (a 2 s wait for its pose once it is over 10 s old).
+          open_swing_checks: pose
+          open_fresh_start_frame: false
+          open_pull_kq: [400.0, 400.0, 400.0, 400.0, 60.0, 60.0, 60.0]
+          open_pull_zeta: 1.5
+          open_pull_torque_limit: [39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]
+          open_pull_path_tol_rad: [0.15, 0.15, 0.15, 0.15, 0.30, 0.30, 0.30]
+          cabinet_bay_file: ""
+          cabinet_inflation_m: 0.0
+          side_counter_body_gap_m: 0.0
+          base_max_distance: 0.0
+          base_max_speed: 0.15
+          base_tolerance: 0.01
+          base_timeout_margin: 5.0
+          base_profile: low
+          open_timing_enabled: false
+          stage_viz_enabled: false
+          motion_stop_details: false
+          motion_camera_timeout_s: 0.0
+          go_to_start_stepped: false
+          open_early_empty_view_switch: false
+          open_preflight_s: 8.0
+          open_hook_preflight_s: 40.0
+          open_grip_check: "off"
+          open_door_angle_check: "off"
+          open_push_first: [0.0]
+          open_release_replan: search
+          open_plan_during_pull: false
+          open_release_reuse_m: 0.01
+          open_push_point_deg: 2.0
+          open_replan_while_releasing: false
+          sam3_timeout_s: 10.0
+          sam3_frame_keep_s: 3.0
+          open_look_max_age_s: 0.0
+          open_release_back_off_min_m: 0.0
+          "arm.sender_id": fridge
+          # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
+          open_step_through: false
+          data_dir: /fridge_data
+          # The arm's forward lean in its mount (deg): 0 (dojo) or 30 (flatbot, gen_1_5).
+          mount_tilt_deg: 0
+          # The open's grasp: auto (front then side for a default push-open), side (in along the door from the hinge side, one finger behind the bar, tilted
+          # -40 to 40 deg) or front (fingers across the bar, straight in). Picks the placement advice.
+          grasp: front
+          # Wrist camera; depth must be aligned to colour. camera_frame "" = the colour image's frame_id.
+          # depth/image_rect_raw is aligned to colour on the D405 and the OAK (flatbot); the D435i's is not --
+          # with it, override this to /wrist_camera/aligned_depth_to_color/image_raw.
+          color_topic: /wrist_camera/color/image_raw
+          camera_info_topic: /wrist_camera/color/camera_info
+          depth_topic: /wrist_camera/depth/image_rect_raw
+          camera_frame: ""
+          # Which camera finds the handle and measures the door: wrist (the topics above; what GRIP_EXT was
+          # tuned on) or scene (the scene_* topics below; its handle point is unchecked against GRIP_EXT).
+          detect_camera: wrist
+          # Where the handle comes from: sam3 (SAM 3's mask of sam3_prompts) or depth (the vertical bar
+          # sticking out of the door). door_normal handle_model and handle need sam3.
+          handle_source: sam3
+          sam3_service: /perception/sam3/detect
+          sam3_prompts: [handle, door handle, black handle]
+          sam3_threshold: 0.3
+          # Fridge geometry (m). Verify the appliance dimensions before enabling execution.
+          handle_centre_to_face_m: 0.070
+          # The hinge is 0.049 m into the door from the handle point
+          # (handle_centre_to_face_m + pin_behind_face_m), 0.374 m along it. See constants.py.
+          pin_behind_face_m: -0.021
+          hinge_along_door_m: 0.374
+          hinge_side: left
+          door_width_m: 0.44958
+          door_depth_m: 0.10668
+          door_above_handle_m: 0.381
+          door_below_handle_m: 0.3937
+          # Straight bar length between its mounts.
+          handle_length_m: 0.2032
+          body_depth_m: 0.35052  # 18 in overall (listing) less the 4.2 in door slab in front of it
+          body_width_m: 0.4826
+          body_height_m: 0.8382
+          support_height_m: 0.50
+          support_floor_z_m: -0.502
+          # Counters either side of the fridge, this wide each (m), floor to the fridge's top, fronts flush
+          # to the closed door's front face: no plan passes behind that plane beside the fridge. 0 = none.
+          side_counter_width_m: 0.0
+          # The wheelchair: on the 30-deg mount it is the cuRobo planner's own collision layers, in every
+          # world; the level mount (no layers) gets this stand-in box behind the arm base (m) in the fridge's
+          # world. And which way moving the chair back moves the fridge in the arm's frame (x, y).
+          chair_keep_out_behind_m: 0.381
+          chair_back_dir: [1.0, 0.0]
+          # go_to_start pose, arm joints J1 through J7 in degrees.
+          start_joints_deg: [103.04, -30.7, -169.63, -123.05, 101.64, 110.04, 2.5]
+          # go_to_start chooses the look pose from where the scene camera sees the handle: the wrist camera
+          # look_standoff_m out from it and look_height_m above it, as a joint goal near start_joints_deg.
+          # start_joints_deg when the scene look refuses. false: start_joints_deg always.
+          look_from_scene: false
+          look_standoff_m: 0.45
+          look_height_m: 0.20
+          # cuRobo plans every motion against the fridge: the node writes its collision world into
+          # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
+          # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
+          # that world's layers again (planner_base_layers, as the planner sees them: flatbot's floor; the
+          # chair's layers are the planner config's and stay in every world). planner_restore_world is put
+          # back when each action ends (resolved next to the planner's config).
+          planner_world_dir: /rammp_planner_worlds
+          planner_world_dir_in_planner: ""
+          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
+          planner_restore_world: world.yaml
+          planner_sweep_config: /config/robot/curobo/planner.yaml
+          # planner_poll_s: how often a request to the planner polls for its answer, in seconds (0.002 on the
+          # chair's replay); 0 = arm.poll_s, as before. Motions keep arm.poll_s.
+          planner_poll_s: 0.0
+          # How each look measures the door's direction: handle_model (the printed handle's model fit to SAM 3's
+          # mask on the depth, as the side grasp's estimator), handle (the bar and its plate), plane (a door-plane
+          # fit over the whole image) or square (TESTING ONLY: the door taken as square to the arm).
+          door_normal: handle_model
+          # Every run also records a rosbag into its run folder: the wrist and scene cameras bag_frame_hz times a second,
+          # boxer's 3D boxes and TF (~150 MB a minute at 1). "" for any scene topic: no scene camera; for boxes_topic: no boxes.
+          # wrist_infra*: the wrist camera's rectified stereo pair with its camera_infos, for running FoundationStereo on later
+          # (~30 MB a minute more at 1; any "": not recorded). The wrist OAK publishes them only with
+          # depth.i_left_rect_publish_topic and depth.i_right_rect_publish_topic true.
+          record_bag: true
+          bag_frame_hz: 1.0
+          scene_color_topic: /scene_camera/color/image_raw
+          scene_camera_info_topic: /scene_camera/color/camera_info
+          scene_depth_topic: /scene_camera/depth/image_rect_raw
+          wrist_infra1_topic: /wrist_camera/infra1/image_rect_raw
+          wrist_infra1_info_topic: /wrist_camera/infra1/camera_info
+          wrist_infra2_topic: /wrist_camera/infra2/image_rect_raw
+          wrist_infra2_info_topic: /wrist_camera/infra2/camera_info
+          boxes_topic: /perception/object_detections_3d
+          # arm.*: the shared arm interface settings.
+          "arm.dt": 0.02
+          "arm.joint_speed": 0.85
+          "arm.cart_speed": 0.16
+          "arm.contact_joint_speed": 0.5
+          "arm.contact_cart_speed": 0.09
+          "arm.min_duration_s": 1.0
+          "arm.cart_step_m": 0.02
+          "arm.cart_step_deg": 5.0
+          "arm.rot_equiv_m": 0.15
+          "arm.max_knot_jump_deg": 20.0
+          "arm.path_tol_rad": 0.15
+          "arm.gripper_force": 0.5
+          "arm.gripper_speed": 0.5
+          "arm.frame": "arm_mount"
+          "arm.go_to_speed_scale": 0.3
+          "arm.go_to_timeout_s": 120.0
+          "arm.go_to_track_m": 0.01
+          "arm.go_to_track_deg": 2.0
+          "arm.max_ik_err": 0.02
+          "arm.max_step_jump_deg": 20.0
+          "arm.max_continuous_delta_deg": 170.0
+          "arm.keep_out_err": 9.0
+          "arm.ik_max_iterations": 200
+          "arm.clearance_query_m": 0.5
+          "arm.fingertip_open_rad": 0.0
+          "arm.finger_closed_rad": 0.7
+          "arm.state_wait_s": 10.0
+          "arm.state_stale_s": 0.5
+          "arm.diagnostics_stale_s": 3.0
+          "arm.goal_accept_s": 5.0
+          "arm.result_margin_s": 30.0
+          "arm.poll_s": 0.01
+          "arm.cancel_settle_s": 0.4
+          "arm.halt_status_wait_s": 0.2
+          "arm.planner_wait_s": 5.0
+          "arm.go_to_settle_s": 0.3
+          "arm.gripper_period_s": 0.02
+          "arm.gripper_moved": 0.002
+          "arm.gripper_judge_after_s": 0.5
+          "arm.gripper_still_s": 0.3
+          "arm.plan_timeout_s": 30.0
+          "arm.service_wait_s": 5.0
+          "arm.service_call_s": 10.0
+          "arm.stream_timeout_s": 0.1
+          "arm.publisher_match_s": 1.0
+          "arm.close_stream_wait_s": 1.0
+          "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
+          "arm.mock_urdf": ""
+          # Experimental fixture-A docking, with both RGB-D cameras online. Enable for the Gen1.5 after
+          # checking the odometry datum, arm staging pose, full chair footprint and emergency stop.
+          docking_enabled: false
+          guided_docking_enabled: false
+          guided_parking_instruction: ""
+          open_scene_fallback_enabled: false
+          open_wrist_relook_enabled: false
+          docking_target_handle_xy: [0.825, -0.235]
+          docking_target_yaw_deg: -14.0
+          docking_max_linear_speed: 0.05
+          docking_max_yaw_speed: 0.12
+          docking_axle_to_mount_xy: [0.11595, 0.284325]
+          docking_odom_to_axle_xy: [0.0, 0.0]
+          # The UI bridge node whose request_user_input action and service show the UI buttons' panels (capability_engine).
+          ui_bridge_node_name: ui_bridge_node
+        publishes: [/fridge/status]
+        subscribes:
+          - /stream_status
+          - /tf
+          - /tf_static
+          - /wrist_camera/color/image_raw
+          - /wrist_camera/color/camera_info
+          - /wrist_camera/depth/image_rect_raw
+          - /scene_camera/color/image_raw
+          - /scene_camera/color/camera_info
+          - /scene_camera/depth/image_rect_raw
+          - /wrist_camera/infra1/image_rect_raw
+          - /wrist_camera/infra1/camera_info
+          - /wrist_camera/infra2/image_rect_raw
+          - /wrist_camera/infra2/camera_info
+          - /perception/object_detections_3d
       - id: fridge_mock
         kind: docker
         container:
@@ -2197,13 +2754,14 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-kitchen-capability-engines' capabilities/box_opening/rammp-alternative.yaml
-      # (and .mock.yaml) at engines dev adb94c3, diverging as the fridge node above says.
+      # (and .mock.yaml) at engines dev ce53475, diverging as the fridge node above says.
       #
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE box_opening node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE box_opening node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false in
+      # the TUI (`p`) and open_box is reported unavailable and nothing runs (there is no dry run).
       # Send a goal as the fridge node shows, to /box_opening/execute_action with engine_id box_opening (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/.ros/box_opening (its existing state folder on snorlax: reach-zone cache, captures, runs).
       - id: box_opening_dev
@@ -2222,6 +2780,10 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
+            # the wrist look (wrist_first) keeps the hand at least this far (m) from the chair's user, besides the
+            # planner's padding; unset, no floor. 0.10 is what box opening's attended runs on gen_1_5 used
+            # (engines capabilities/box_opening/box_opening/tasks/survey.py, FRONT_HAND_USER_M)
+            BOX_OPENING_FRONT_HAND_USER_M: "0.10"
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
@@ -2235,8 +2797,8 @@ nodes:
             - ./config/robots/current:/config/robot:ro
         params:
           # false: open_box is reported unavailable and nothing runs (there is no dry
-          # run). true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # run). Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2311,6 +2873,33 @@ nodes:
           # how far from the arm's base (m) the line-up trusts that boundary: a container further out is told to
           # come closer. 0 (the default): as far as the run's own proof plans a press. A robot's profile sets it
           line_up_far_m: 0.0
+          # the robot's own rest pose (HOME), where a run starts and ends: a file in the arm driver's presets
+          # format (by default the driver's own, what its go_to_preset home flies to), whose `presets.home` (7 rad,
+          # every one written as a real number) box opening takes. The default file not there, or with no
+          # presets.home: box opening's built-in pose (flatbot's), said as a warning; "" the built-in pose too.
+          # Whatever pose it is, one inside or within 10 mm of the chair and user's padding (body_layers), touching
+          # itself, or within 0.23 rad of a joint limit is refused before anything moves, in so many words
+          # (not_ready), never flown to. BOX_OPENING_REST_POSE in the container's environment BEATS this value
+          # (docs/interface.md)
+          rest_pose: /config/robot/arm_presets.yaml
+          # the scene camera checked against the wrist camera: "run" turns the run's own reading of the scene camera
+          # by how far apart the two have the same container, for that run only; "none": the mount as it is. The
+          # robot's TF is never changed
+          camera_check: "run"
+          # a run's full lines on the node's console too (off: kept in runs/console-<stamp>.log of state_dir, the
+          # newest 100, and the console is the flight view)
+          full_console: false
+          # after the press: false (the default) assumes the box opened and grips the knob straight from where the
+          # press held; true looks again (over the lid, then from the look pose) whether the knob came up
+          check_open: false
+          # how long (s) a line-up of a goal from the UI waits for the person: 5 minutes. Needs the orchestrator's
+          # restart of its 120 s at every progress item (rammp-orchestrator e17c625, 2026-11-16, in :dev); box
+          # opening sends its progress again every 30 s, and caps a goal's line-ups in all (engines PR #87). 0.0:
+          # the orchestrator's 120 s from the goal, and a line-up has what is left of it
+          ui_line_up_s: 300.0
+          # the mock only: every failure box_opening can really report, cycled through once each, before the mock
+          # always succeeds (engines #76); 0 turns the cycle off
+          mock_fail_repeat: 1
         publishes:
           - /box_opening/status
           # the run's gripper commands (runtime/client.py), to the arm driver
@@ -2339,6 +2928,12 @@ nodes:
           - /ee_state
           # the driver's contact monitor's residual, logged per motion (with its contact_debug_topic on)
           - /contact_monitor/residual
+          # the person's y or n for a goal with no UI to press on (std_msgs/String). The node's own
+          # subscription, held only while an action runs
+          - /box_opening/answer
+          # the UI bridge's word on whether the Unreal app is connected (std_msgs/Bool): a line-up waiting for the
+          # person ends when the screen no longer shows its question. Held only while an action runs
+          - /ui_bridge_node/ue_connection
       - id: box_opening_mock
         kind: docker
         container:
@@ -2383,6 +2978,12 @@ nodes:
           - /ee_state
           # the driver's contact monitor's residual, logged per motion (with its contact_debug_topic on)
           - /contact_monitor/residual
+          # the person's y or n for a goal with no UI to press on (std_msgs/String). The node's own
+          # subscription, held only while an action runs
+          - /box_opening/answer
+          # the UI bridge's word on whether the Unreal app is connected (std_msgs/Bool): a line-up waiting for the
+          # person ends when the screen no longer shows its question. Held only while an action runs
+          - /ui_bridge_node/ue_connection
 
   - name: button_press
     description: Microwave button press -- the press_button action (rammp-kitchen-capability-engines)
@@ -2395,8 +2996,9 @@ nodes:
       # both cameras and scene_segmenter. The params are flatbot's (mount_rpy_deg pitched 30 deg); on a level
       # mount (dojo) override mount_rpy_deg: [0.0, 0.0, 0.0]. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE button_press node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE button_press node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /button_press/execute_action with engine_id button_press (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/button_press.
       - id: button_press_dev
@@ -2427,8 +3029,8 @@ nodes:
             - /home/snorlax/daily/data/button_press:/button_press_data
         params:
           # false: every action is a dry run (detect, plan, gate; nothing moves) and its result says so.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2571,8 +3173,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter, and the ring detector's model in /home/snorlax/oxo on the host. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE grab_container node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE grab_container node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /grab_container/execute_action with engine_id grab_container (action
       # ids in the engine's docs). It keeps no data folder on the host.
       - id: grab_container_dev
@@ -2597,12 +3200,14 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/oxo:/models:ro
-          # The ring detector's YOLO runs on the GPU (the mock has none and needs none).
-          gpus: all
+          # The ring detector's YOLO runs on the GPU (the mock has none and needs none), through JetPack's
+          # NVIDIA runtime, not --gpus: on snorlax `gpus: all` fails at start ("invoking the NVIDIA Container
+          # Runtime Hook directly ... is not supported").
+          runtime: nvidia
         params:
           # false: every goal is a dry run (grab: detect and plan; park: report), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2729,8 +3334,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras, scene_segmenter and object_lifter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE microwave node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE microwave node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /microwave/execute_action with engine_id microwave (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/microwave.
       - id: microwave_dev
@@ -2761,8 +3367,8 @@ nodes:
           runtime: nvidia
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -2907,8 +3513,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and object_lifter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE microwave_place node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE microwave_place node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /microwave_place/execute_action with engine_id microwave_place (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/microwave_place.
       - id: microwave_place_dev
@@ -2942,8 +3549,8 @@ nodes:
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -3161,6 +3768,304 @@ nodes:
           - /arm/robot_description
           - /microwave_place/sam3_overlay
 
+  - name: microwave_grab
+    description: Microwave grab -- take the container out of the open microwave (rammp-kitchen-capability-engines)
+    select: single
+    alternatives:
+      # Transcribed from rammp-kitchen-capability-engines' capabilities/microwave_grab/rammp-alternative.yaml
+      # (and .mock.yaml) at engines dev 029aa5b, diverging as the fridge node above says.
+      #
+      # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
+      # both cameras, object_lifter and sam3. profiles/daily.yaml brings all of them up.
+      #
+      # The take-out reads the door geometry the microwave node saves when it opens the door (door.json): open the
+      # door with that node first, and again after the wheelchair or the microwave moves.
+      #
+      # microwave_place offers the same `retrieve` button on a tupperware tap (its own, older take-out). With both
+      # nodes up under the orchestrator the tap has two engines answering it.
+      #
+      # Run ONE microwave_grab node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
+      # Send a goal as the fridge node shows, to /microwave_grab/execute_action with engine_id microwave_grab (action
+      # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/microwave_grab.
+      - id: microwave_grab_dev
+        kind: docker
+        ros_node_name: microwave_grab
+        container:
+          # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
+          # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab:dev
+          pull_policy: prefer_latest
+          network_mode: host
+          ipc: host
+          # The node's installed executable, as the image's CMD runs it; sheppy appends
+          # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
+          command: ["/module_ws/install/microwave_grab/lib/microwave_grab/microwave_grab_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          # state_dir: the plans, the start position and the descent recordings, kept across restarts.
+          # worlds_dir: cuRobo's world files, written here and loaded by the planner by their path, so it is
+          # mounted at the SAME path here and in the planner's container.
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+            # The active robot's config, as the planner mounts it: planner_config and microwave_base_layers
+            # name files in its curobo/.
+            - ./config/robots/current:/config/robot:ro
+            # The microwave node's data_dir on the host, read-only: door_geometry_file is its door.json.
+            - /home/snorlax/daily/data/microwave:/microwave_data:ro
+            - /home/snorlax/daily/data/microwave_grab:/config/microwave_grab
+            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds
+        params:
+          take_clear_min: 0.005  # 5 mm for local insertion, lift and withdrawal checks
+          door_geometry_file: /microwave_data/door.json
+          planner_config: /config/robot/curobo/planner.yaml
+          door_open_angle_deg: 90.0
+          door_alignment_m: 0.08
+          door_alignment_deg: 10.0
+          microwave_wall_m: 0.02
+          microwave_panel_width_m: 0.127  # 5 inches, to the right of the cavity
+          microwave_border_m: 0.0254  # 1 inch, above and below the cavity
+          microwave_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
+          ui_bridge_node_name: ui_bridge_node
+          record_bag: true
+          bag_frame_hz: 1.0
+          bag_state_hz: 25.0
+          # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
+          # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
+          # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
+          use_orchestrator: true
+          # flange face to the closed fingertips (m)
+          flange_to_tip: 0.17955
+          # contact: vz (m/s, + up) back up to this after moving down; 0.0 came 4.5 s late on the flatbot
+          vz_stop: -0.01
+          # the hold after contact, this far (m) below the contact point, while the gripper opens
+          hold_press: 0.003
+          # held in impedance at the start of the lowering this long (s); must end still
+          settle_s: 0.2
+          # contact more than this (m) above where the box's bottom meets the glass = not the glass
+          early_stop: 0.03
+          # joint impedance for the settle, lowering, hold, back-out and reset (one set: the stiffness never
+          # changes mid-place). Default: the driver's documented starting point (rammp_arm.IMPEDANCE)
+          impedance_kq: [80.0, 80.0, 80.0, 80.0, 30.0, 30.0, 30.0]
+          impedance_zeta: 0.5
+          impedance_torque_limit: [39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]
+          # the hand's speed where the glass should be (m/s): what the contact test was tuned at
+          lower_speed: 0.12
+          # the plans (plans/, last_plan.json), the start position and the descent recordings (descents/)
+          state_dir: /config/microwave_grab
+          # locate: the scene camera's depth and intrinsics (the 3D detections are not used)
+          depth_topic: /scene_camera/depth/image_rect_raw
+          camera_info_topic: /scene_camera/color/camera_info
+          detections_topic: /perception/object_detections_3d
+          # detect continuously until `frames` consecutive detected frames lie within agree_m / agree_deg of their
+          # median (at most timeout_s)
+          frames: 3
+          timeout_s: 20.0
+          agree_m: 0.01
+          agree_deg: 2.0
+          # SAM3's prompt for the whole oven (its outside, for the obstacles)
+          microwave_prompt: microwave
+          # the tool this far (m) over the turntable glass at the end of the line in, then lowered from there
+          above: 0.055
+          # the container's spot this far (m) back from the turntable's middle toward the opening, along the oven's axis
+          closer: 0.02
+          # the hand's heading off the oven's axis (deg, + = left), tried in this order; the first that passes wins
+          heading_offsets_deg: [0.0]
+          # before the transit, the hand moved this far (cm) level to its left (- = right), tried in this order
+          # (each with every heading); the first that passes wins
+          side_shifts_cm: [3.0, -3.0, 6.0, -6.0, 9.0, -9.0]
+          # the side shift and the transit: every arm and gripper link at least this far (m) from the microwave box
+          clear_min: 0.01
+          # the hand's tilt vs the start, anywhere on the transit and the lines (deg)
+          tilt_max_deg: 2.0
+          # cuRobo's world files go here; the planner's container must see this directory at the SAME path
+          worlds_dir: /home/snorlax/.ros/rammp_box_opening/worlds
+          # the hand's peak speed (m/s; position control, min-jerk: about half of it on average) on the approach
+          # (side shift + transit + line in, one motion) and the back-out
+          insert_speed: 0.16
+          # cuRobo approach: world path resolved by the planner, plus fraction of planned speed.
+          take_approach_world: /config/robot/curobo/world.yaml
+          take_approach_speed_scale: 0.3
+          take_exit_speed_scale: 0.3
+          take_pullback_m: 0.05
+          # Measured successful tupperware-detection pose, 2026-11-18.
+          take_home_joints: [0.5830700922169674, -0.746675268515478, -1.6893474753519921, -2.0094160288537477, -1.0276813740962787, -1.7364811655886498, -3.0368779584762042]
+          # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
+          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
+          fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
+          fridge_take_approach_world: /config/robot/curobo/world.yaml
+          fridge_grasp_up: 0.035
+          fridge_reach_in: 0.30
+          fridge_accept_unmodeled_door: false
+          # take_out: the wrist camera (colour, aligned depth, camera_info); the whole container is found on it
+          wrist_topics:
+            - /wrist_camera/color/image_raw
+            - /wrist_camera/depth/image_rect_raw
+            - /wrist_camera/color/camera_info
+          # SAM3 prompt: the whole container with its sleeve
+          container_prompt: food container together with its blue sleeve
+          sam3_threshold: 0.5
+          # Historical names: consecutive agreeing whole-container masks; no rim query.
+          rim_frames: 3
+          rim_mask_iou: 0.85
+          rim_timeout_s: 60.0
+          # the grasp: the tool frame this far (m) past the detected container point along the hand's heading (- = short of it) ...
+          grasp_depth: 0.0
+          # ... and this far (m) above it
+          grasp_up: 0.035
+          # the pre-grasp pose this far (m) back from the grasp along the hand's level heading: the line in's length
+          reach_in: 0.30
+          # the gripper's opening for the reach in (0 = fully open .. 1 closed)
+          grip_open: 0.0
+          # the last this far (m) of the line in, in joint impedance (a short stop to switch); position control before it,
+          # and from the gripper's close on
+          impedance_in: 0.10
+          # take_out's joint impedance (the driver caps kq at 400); torque limits: impedance_torque_limit
+          take_impedance_kq: [400.0, 400.0, 400.0, 400.0, 200.0, 200.0, 200.0]
+          take_impedance_zeta: 0.7
+          # the hand's peak speed (m/s) on that impedance part of the line in
+          impedance_speed: 0.08
+          # after closing: straight up this far (m), then the level line back out
+          take_lift: 0.02
+          # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
+          "arm.tool_z": 0.12
+          "arm.dt": 0.02
+          "arm.joint_speed": 0.85
+          "arm.cart_speed": 0.16
+          "arm.contact_joint_speed": 0.5
+          "arm.contact_cart_speed": 0.09
+          "arm.min_duration_s": 1.0
+          "arm.cart_step_m": 0.02
+          "arm.cart_step_deg": 5.0
+          "arm.rot_equiv_m": 0.15
+          "arm.max_knot_jump_deg": 20.0
+          "arm.path_tol_rad": 0.15
+          "arm.gripper_force": 0.5
+          "arm.gripper_speed": 0.5
+          "arm.frame": "arm_mount"
+          "arm.go_to_speed_scale": 0.3
+          "arm.go_to_timeout_s": 120.0
+          "arm.go_to_track_m": 0.01
+          "arm.go_to_track_deg": 2.0
+          "arm.max_ik_err": 0.02
+          "arm.max_step_jump_deg": 20.0
+          "arm.j6_guard_deg": 115.0
+          "arm.j4_guard_deg": 144.0
+          "arm.max_continuous_delta_deg": 170.0
+          "arm.keep_out_err": 9.0
+          "arm.ik_max_iterations": 200
+          "arm.clearance_query_m": 0.5
+          "arm.fingertip_open_rad": 0.0
+          "arm.finger_closed_rad": 0.7
+          "arm.state_wait_s": 10.0
+          "arm.state_stale_s": 0.5
+          "arm.diagnostics_stale_s": 3.0
+          "arm.goal_accept_s": 5.0
+          "arm.result_margin_s": 30.0
+          "arm.poll_s": 0.01
+          "arm.cancel_settle_s": 0.4
+          "arm.halt_status_wait_s": 0.2
+          "arm.planner_wait_s": 5.0
+          "arm.go_to_settle_s": 0.3
+          "arm.gripper_period_s": 0.02
+          "arm.gripper_moved": 0.002
+          "arm.gripper_judge_after_s": 0.5
+          "arm.gripper_still_s": 0.3
+          "arm.plan_timeout_s": 30.0
+          "arm.service_wait_s": 5.0
+          "arm.service_call_s": 30.0
+          "arm.stream_timeout_s": 0.1
+          "arm.publisher_match_s": 1.0
+          "arm.close_stream_wait_s": 1.0
+          "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
+          "arm.mock_urdf": ""
+        publishes: [/microwave_grab/status, /microwave_grab/sam3_overlay]
+        subscribes:
+          - /tf
+          - /tf_static
+          - /scene_camera/depth/image_rect_raw
+          - /scene_camera/color/camera_info
+          - /perception/object_detections_3d
+          - /wrist_camera/color/image_raw
+          - /wrist_camera/depth/image_rect_raw
+          - /wrist_camera/color/camera_info
+          - /joint_states
+          - /ee_state
+          - /gripper_state
+          - /diagnostics
+          - /rosout
+          - /arm/robot_description
+          - /microwave_grab/sam3_overlay
+      - id: microwave_grab_mock
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab:dev
+          network_mode: host
+          ipc: host
+          command: ["/module_ws/install/microwave_grab/lib/microwave_grab/microwave_grab_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        params:
+          take_clear_min: 0.005  # 5 mm for local insertion, lift and withdrawal checks
+          door_geometry_file: /microwave_data/door.json
+          planner_config: /config/robot/curobo/planner.yaml
+          door_open_angle_deg: 90.0
+          door_alignment_m: 0.08
+          door_alignment_deg: 10.0
+          microwave_wall_m: 0.02
+          microwave_panel_width_m: 0.127  # 5 inches, to the right of the cavity
+          microwave_border_m: 0.0254  # 1 inch, above and below the cavity
+          microwave_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
+          ui_bridge_node_name: ui_bridge_node
+          "arm.service_call_s": 30.0
+          record_bag: true
+          bag_frame_hz: 1.0
+          bag_state_hz: 25.0
+          mock: true
+          take_approach_world: /config/robot/curobo/world.yaml
+          take_approach_speed_scale: 0.3
+          take_exit_speed_scale: 0.3
+          take_pullback_m: 0.05
+          # Measured successful tupperware-detection pose, 2026-11-18.
+          take_home_joints: [0.5830700922169674, -0.746675268515478, -1.6893474753519921, -2.0094160288537477, -1.0276813740962787, -1.7364811655886498, -3.0368779584762042]
+          # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
+          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
+          fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
+          fridge_take_approach_world: /config/robot/curobo/world.yaml
+          fridge_grasp_up: 0.035
+          fridge_reach_in: 0.30
+          fridge_accept_unmodeled_door: false
+        publishes: [/microwave_grab/status, /microwave_grab/sam3_overlay]
+        subscribes:
+          - /tf
+          - /tf_static
+          - /scene_camera/depth/image_rect_raw
+          - /scene_camera/color/camera_info
+          - /perception/object_detections_3d
+          - /wrist_camera/color/image_raw
+          - /wrist_camera/depth/image_rect_raw
+          - /wrist_camera/color/camera_info
+          - /joint_states
+          - /ee_state
+          - /gripper_state
+          - /diagnostics
+          - /rosout
+          - /arm/robot_description
+          - /microwave_grab/sam3_overlay
+
   - name: place_container
     description: Place container -- put the held container down on the table (rammp-kitchen-capability-engines)
     select: single
@@ -3171,8 +4076,9 @@ nodes:
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # the scene camera and scene_segmenter. profiles/daily.yaml brings all of them up.
       #
-      # Run ONE place_container node: two on the same DDS domain both take every goal. allow_execute false makes
-      # every goal a dry run; flip it in the TUI (`p`) only for an attended run, someone on the e-stop.
+      # Run ONE place_container node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
+      # in the TUI (`p`) to make every goal a dry run.
       # Send a goal as the fridge node shows, to /place_container/execute_action with engine_id place_container (action
       # ids in the engine's docs). Each run's record lands in /home/snorlax/daily/data/place_container.
       - id: place_container_dev
@@ -3199,8 +4105,8 @@ nodes:
             - /home/snorlax/daily/data/place_container:/config/place_container
         params:
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
-          # true only for attended runs, someone on the e-stop.
-          allow_execute: false
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true

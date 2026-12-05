@@ -1625,9 +1625,15 @@ nodes:
       # RAMMP_TOUCH unset (mapped, touches land 90 degrees off; snorlax,
       # 2026-12-01). RAMMP_VULKAN_LOADER_DIR: the launch script puts it first on
       # LD_LIBRARY_PATH.
+      # RAMMP_STREAM=1: also runs rammpui-stream.sh in the session (builds from
+      # test-main-28db32d on; older ones ignore it), so any browser on the
+      # robot's network can watch the UI at http://<host>:8080/ and take control
+      # of it. Needs the GStreamer packages headless_ui.sh install adds.
+      # RAMMP_STREAM_ARGS passes it options (--no-control, --key; rammp-ui
+      # README, "Streaming the UI to other devices").
       - id: rammp_ui_bare_x
         kind: process
-        command: "cd /opt/rammp/ui/latest && RAMMP_ROTATE=left RAMMP_VULKAN_LOADER_DIR=/opt/rammp/ui/vulkan-loader exec ./rammpui-x.sh '-ExecCmds=t.MaxFPS 24'"
+        command: "cd /opt/rammp/ui/latest && RAMMP_ROTATE=left RAMMP_VULKAN_LOADER_DIR=/opt/rammp/ui/vulkan-loader RAMMP_STREAM=1 exec ./rammpui-x.sh '-ExecCmds=t.MaxFPS 24'"
         publishes: []
         subscribes: []
       # No mock: not a ROS node, nothing in the graph consumes it.

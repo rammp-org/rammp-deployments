@@ -3268,8 +3268,9 @@ nodes:
           depth_topic: /wrist_camera/depth/image_rect_raw
           camera_frame: ""
           # The scene segmenter (rammp-perception) and the scene camera it runs on: the container's
-          # coarse position, before the wrist camera's view.
-          detections_topic: /perception/object_detections
+          # coarse position, before the wrist camera's view. The segmenter's raw topic: it carries the
+          # masks (odom3d's tracked /perception/object_detections has mask_id 0 on every object).
+          detections_topic: /perception/object_detections_raw
           scene_color_topic: /scene_camera/color/image_raw
           scene_camera_info_topic: /scene_camera/color/camera_info
           scene_depth_topic: /scene_camera/depth/image_rect_raw

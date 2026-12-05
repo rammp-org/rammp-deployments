@@ -2,7 +2,7 @@
 # The touchscreen UI without the desktop: boot to a text console (no GNOME) and let X start from an SSH session, so
 # sheppy's unreal_ui node (rammp_ui_bare_x) can run RammpUI's rammpui-x.sh. README.md next to this file has why.
 #
-#   sudo ./headless_ui.sh install   install the X packages, let any user start X, boot to multi-user.target
+#   sudo ./headless_ui.sh install   install the X and GStreamer packages, let any user start X, boot to multi-user.target
 #        ./headless_ui.sh check     report each piece; exit 1 if any is off
 #   sudo ./headless_ui.sh undo      boot to the desktop again, and X back to console users only
 #
@@ -10,6 +10,9 @@
 set -uo pipefail
 WRAPPER=/etc/X11/Xwrapper.config
 PACKAGES="xinit xserver-xorg-legacy x11-xserver-utils xinput"
+# GStreamer WebRTC (webrtcbin, ICE via libnice) with its Python bindings, and X capture: to stream the UI off the robot.
+PACKAGES+=" python3-gi gir1.2-gst-plugins-bad-1.0 gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-nice"
+PACKAGES+=" gstreamer1.0-x"
 
 # A key=value line of Xwrapper.config.
 wrapper_has() { grep -qx "$1" "$WRAPPER" 2>/dev/null; }

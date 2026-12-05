@@ -13,7 +13,8 @@
 # joystick module.
 mounts:
   ros__parameters:
-    transforms: [scene_camera, wrist_camera]
+    transforms: [scene_camera, wrist_camera, fisheye_front_left, fisheye_front_right, fisheye_side_left,
+                 fisheye_side_right, fisheye_rear_left, fisheye_rear_right]
     # Re-aligned to the wrist camera 2026-12-02 (values from the owner). Was (#211, by-eye depth overlay
     # on the wrist camera's, 2026-11-30): xyz [0.2011, -0.5748, 0.3994], quat_xyzw [0.0259, 0.0105,
     # 0.1974, 0.9799]; before that (#209, ChArUco): xyz [0.1739, -0.6187, 0.3901], quat_xyzw
@@ -29,3 +30,43 @@ mounts:
       child: wrist_camera
       xyz: [-0.0026, 0.0633, 0.0134]
       quat_xyzw: [0.5203, 0.5056, 0.4876, -0.4856]
+    # The six GMSL fisheyes (rammp-suite-software docker/gmsl), solved 2026-12-04 by rammp-suite-software
+    # calibration/fisheye (not hand-measured), from Sarvesh. Each driver publishes <name> ->
+    # <name>_optical_frame; these attach <name> (body axes) to base_link.
+    # Source: drive_143639 (bag 2026-12-04_143639), final_arm_chain.json.
+    # Camera-to-camera: COLMAP rig bundle adjustment, mode refine, reference fisheye_front_left, 0.79 px.
+    # Scale: 0.630 m/unit from the scene-wrist camera distance (TF); the wheel odometry reads ~15-20 % long.
+    # Placement in base_link (incl. height): mean of two chains, through the wrist camera (arm joint states)
+    # and through the scene camera (arm_mount -> scene_camera, cameras.yaml #226); they agree within 60 mm /
+    # 0.8 deg. The design mounts (rail_tail_balanced.yaml) sit ~0.62 m further back; not used.
+    # Replaces the 2026-12-03 trial solve (#244), which was placed by a rigid fit to the design mounts.
+    fisheye_front_left:
+      parent: base_link
+      child: fisheye_front_left
+      xyz: [0.707885, 0.276829, 0.498833]
+      quat_xyzw: [-0.996646236, -0.029108406, 0.076467344, 0.001313893]
+    fisheye_front_right:
+      parent: base_link
+      child: fisheye_front_right
+      xyz: [0.528685, -0.297453, 0.470738]
+      quat_xyzw: [0.996022544, 0.018305518, -0.086680333, 0.009514189]
+    fisheye_side_left:
+      parent: base_link
+      child: fisheye_side_left
+      xyz: [0.320030, 0.264905, 0.451455]
+      quat_xyzw: [0.544186885, 0.773641673, -0.180558795, 0.269699310]
+    fisheye_side_right:
+      parent: base_link
+      child: fisheye_side_right
+      xyz: [0.330467, -0.381567, 0.458252]
+      quat_xyzw: [-0.554784063, 0.759160174, 0.191641916, 0.281360712]
+    fisheye_rear_left:
+      parent: base_link
+      child: fisheye_rear_left
+      xyz: [0.201188, 0.223098, 0.415867]
+      quat_xyzw: [-0.362518033, -0.930145535, -0.032799072, 0.048313360]
+    fisheye_rear_right:
+      parent: base_link
+      child: fisheye_rear_right
+      xyz: [0.234301, -0.337484, 0.424312]
+      quat_xyzw: [0.396617233, -0.915095963, 0.031866036, 0.065411814]

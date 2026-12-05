@@ -79,9 +79,9 @@ def test_dev_alternatives_run_dev_with_prefer_latest(cap):
 
 
 @pytest.mark.parametrize("cap", ENGINES)
-def test_dev_alternatives_dry_run_by_default(cap):
+def test_dev_alternatives_armed_by_default(cap):
     params = alt(cap, f"{cap}_dev")["params"]
-    assert params["allow_execute"] is False
+    assert params["allow_execute"] is True
     assert params["use_orchestrator"] is True
 
 
@@ -146,17 +146,36 @@ def test_fridge_real_runs_a_local_tag_daily_never_pulls():
     assert container["pull_policy"] == "never"
 
 
-# The eating tasks: capability engines outside the engines repo, on Docker Hub with version tags
-# only, so the manifest pins a release and a PR moves the pin.
+# The eating tasks: capability engines outside the engines repo, published to GHCR by the rammp-org
+# forks on every merge to main. The default alternative pins a release (the daily profile runs it);
+# rammp_<name>_latest follows `:latest` and pulls it at every start.
 EATING = {"feeding": "rammp_feeding_docker", "drinking": "rammp_drinking_docker"}
 
 
 @pytest.mark.parametrize("name", EATING)
 def test_eating_engines_pin_a_release(name):
-    image = alt(name, EATING[name])["container"]["image"]
-    assert re.fullmatch(
-        rf"docker\.io/debajyotidasgupta/rammp-{name}:\d+\.\d+\.\d+", image
-    ), image
+    for alt_id in (EATING[name], f"{name}_mock"):
+        image = alt(name, alt_id)["container"]["image"]
+        assert re.fullmatch(
+            rf"ghcr\.io/rammp-org/rammp-{name}:\d+\.\d+\.\d+", image
+        ), image
+
+
+@pytest.mark.parametrize("name", EATING)
+def test_eating_engines_latest_follows_main(name):
+    pinned = alt(name, EATING[name])
+    latest = alt(name, f"rammp_{name}_latest")
+    assert latest["container"]["image"] == f"ghcr.io/rammp-org/rammp-{name}:latest"
+    assert latest["container"]["pull_policy"] == "prefer_latest"
+    # Everything but the image is the pinned alternative's.
+    for key in ("params", "subscribes", "publishes"):
+        assert latest[key] == pinned[key], key
+    rest = {
+        k: v
+        for k, v in latest["container"].items()
+        if k not in ("image", "pull_policy")
+    }
+    assert rest == {k: v for k, v in pinned["container"].items() if k != "image"}
 
 
 @pytest.mark.parametrize("name", EATING)

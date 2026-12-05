@@ -1,7 +1,12 @@
 # gen_1_5 (snorlax), FULL: profiles/gen_1_5.yaml plus the touchscreen UI, the UI
-# bridge and the orchestrator (the manifest's unreal_ui, ui_bridge, orchestrator).
+# bridge, the orchestrator and the arm control panel (the manifest's unreal_ui,
+# ui_bridge, orchestrator, arm_control_panel), and the chair's six GMSL fisheyes.
+# Box opening too, armed, from the UI (it needs the UI and the orchestrator: here only).
 #
-# Everything else matches gen_1_5.yaml; keep the two in step. To switch, `sheppy
+# Everything else matches gen_1_5.yaml; keep the two in step. The fisheyes are here
+# only for now: their image is unpinned (built on snorlax), and one that drops off its
+# link can panic the Jetson when restarted (the manifest's fisheye nodes). Once the
+# image is released and that is guarded, they go in gen_1_5.yaml too. To switch, `sheppy
 # up` the other profile.
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
@@ -12,12 +17,17 @@
 # The orchestrator moves nothing itself, but on start and after every action it
 # publishes /reset (the planner clears its world) and a DISABLE on
 # /base/drive_command (the chair drops to IDLE).
+# The arm control panel (http://snorlax:8090) moves nothing until someone uses
+# the page; its first command takes control of the arm from whoever has it.
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# No capability engines are selected; the orchestrator waits for engines to
-# register. Add one line under `selections` per engine to bring one up.
-description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge and orchestrator
+# Three capability engines are selected: box_opening, ARMED (allow_execute) for the
+# touchscreen (its overrides below), and feeding and drinking on their dev builds
+# (the modules' `:latest`, rebuilt on every merge to their main, pulled at every
+# start). The orchestrator waits for engines to register; add one line under
+# `selections` per engine to bring another up.
+description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator, arm control panel and the six GMSL fisheyes
 selections:
   scene_camera: oak_d_pro_w_docker
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
@@ -40,6 +50,21 @@ selections:
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge
   orchestrator: orchestrator
+  box_opening: box_opening_dev
+  # The eating engines on their dev builds (`:latest`) until they cut fixed releases.
+  feeding: rammp_feeding_latest
+  drinking: rammp_drinking_latest
+  # The arm control panel's web page, on :8090.
+  arm_control_panel: kinova_gen3_panel_nightly
+  # The six GMSL fisheyes, 1280x800 JPEG at 30 fps each on /<name>/image_raw/compressed.
+  # The host needs the GMSL modules and device tree (rammp-suite-software gmsl/README.md) and
+  # the gmsl image built locally: `make gmsl` in rammp-suite-software.
+  fisheye_front_left: tevs_gmsl_docker
+  fisheye_front_right: tevs_gmsl_docker
+  fisheye_side_left: tevs_gmsl_docker
+  fisheye_side_right: tevs_gmsl_docker
+  fisheye_rear_left: tevs_gmsl_docker
+  fisheye_rear_right: tevs_gmsl_docker
 overrides:
   planner:
     # gen_1_5's own planner config: the chair from its 3D scan and the occupant
@@ -56,3 +81,16 @@ overrides:
     # camera_extrinsic stays [0.0]: the camera comes from TF (transforms/). On gen_1_5 the scene
     # camera's mount is calibrated on the chair; world.yaml's base_link -> arm_mount is still a
     # placeholder, estimated from the chair's scan.
+  box_opening:
+    # Box opening from the touchscreen. Nothing moves at launch. Tapping open_box: the scene camera alone finds
+    # the container and follows it while the UI guides the chair ("Move closer", "Ready. Open the container?");
+    # Open starts the arm. The scene camera alone locates the container for the line-up (owner 2026-12-03); the
+    # wrist aims at the button, and finds the lid itself only if that aim misses. Armed (allow_execute) because this profile is the attended UI setup: someone on
+    # the e-stop. Half speed, and the frames and video kept, while it is new on this chair.
+    allow_execute: true
+    line_up: true
+    wrist_first: false
+    line_up_far_m: 0.8  # gen_1_5's reach for the line-up (box opening's attended runs of 11-30 to 12-02)
+    speed_scale: 0.5
+    mission_frames: true
+    video: true

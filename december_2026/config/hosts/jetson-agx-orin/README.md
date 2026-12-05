@@ -138,6 +138,9 @@ december_2026/config/hosts/jetson-agx-orin/headless_ui.sh check           # any 
 ```
 
 - It installs `xinit`, `xserver-xorg-legacy` (`Xorg.wrap`), `x11-xserver-utils` (`xrandr`) and `xinput`.
+- It also installs GStreamer's WebRTC pieces, for streaming the UI off the robot: `python3-gi` and
+  `gir1.2-gst-plugins-bad-1.0` (the Python bindings and `webrtcbin`'s), `gstreamer1.0-plugins-good`, `-bad`, `-nice` (ICE)
+  and `-x` (X capture). Already set up? Re-run `install`: it installs whatever is missing and leaves the rest.
 - It writes `/etc/X11/Xwrapper.config` with `allowed_users=anybody` and `needs_root_rights=yes`. Started from an SSH
   session or by sheppy, X has no console of its own, and the stock `allowed_users=console` refuses it.
 - It sets the boot target to `multi-user.target`. The desktop stops at the next reboot, or now with

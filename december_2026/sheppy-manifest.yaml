@@ -660,6 +660,10 @@ nodes:
       # subscribing to one makes the camera node encode it. Debug overlays (`…overlay…`, e.g.
       # microwave_place's raw RGB sam3_overlay) are excluded too. (Measured: scene camera 18% → 54% CPU,
       # wrist 22% → 37%.) The wrist publishes no JPEG transport, so there is no wrist color here.
+      # /perception/table_clear is recorded, and this recorder is then its subscriber: odom3d computes it
+      # only while something subscribes, so it runs on every detection frame while this records. Each message
+      # with a table in view carries a depth-sized mono16 label image (512 KB at 640x400, ~5 Hz: about
+      # 2.5 MB/s on top of the figure below).
       # Measured 7.8 MB/s ≈ 225 GB per 8 h day: offload daily.
       - id: everything
         kind: docker
@@ -1486,9 +1490,9 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin: dev's
-      # 1bbdead (#29 the counter under the microwave, #32 two tables and a cup on a food container, #33 votes
+      # 64a9bb1 (#29 the counter under the microwave, #32 two tables and a cup on a food container, #33 votes
       # fade on every vote and a cup in a food container is the container, #34 a fridge wins over a microwave
-      # and the counter must agree with the depth), newer than
+      # and the counter must agree with the depth, #35 /perception/table_clear and turned boxes), newer than
       # scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a) but built against the same rammp-interfaces-ros2 ref
       # (v2.3.0, odom3d/Dockerfile INTERFACES_REF), so the two still read each other's messages. It must run
       # with rfdetr_tracking: that publishes /perception/object_detections_raw, and this publishes
@@ -1498,7 +1502,14 @@ nodes:
       # detection, <1 ms per frame. Known problems to tune: rammp-perception#24.
       #
       # Output differs from the segmenter's: one message per camera frame; has_pose true, pose and size a
-      # gravity-aligned 3D box in the camera's optical frame; no masks (mask_id 0, label_image empty).
+      # gravity-aligned 3D box in the camera's optical frame; no masks (mask_id 0, label_image empty). A
+      # table's box is turned about gravity as its top lies, and an object standing on it takes that yaw
+      # (pose.orientation; size is along the box's own axes).
+      #
+      # /perception/table_clear (ObjectDetections): per shown table a "table" object (mask: the part of its
+      # top that is not clear) and a "table clear" object (mask: the clear part), one message per raw
+      # detection frame with that frame's header. Computed only while something subscribes; the `everything`
+      # recorder is one such subscriber.
       #
       # Needs depth registered to color, and TF odom <- camera at image stamps. camera_extrinsic [0.0] takes
       # the camera from TF; [x, y, z, qx, qy, qz, qw] of the optical frame in base_frame replaces
@@ -1510,7 +1521,7 @@ nodes:
       - id: odom3d
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-1bbdead00d787f8448ef0f825efbaf3f55a3a509
+          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-64a9bb1bb1f9e3877d99fdc1fcad01971045959d
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -1533,6 +1544,7 @@ nodes:
         publishes:
           - /perception/object_detections
           - /perception/odom3d/markers
+          - /perception/table_clear
         subscribes:
           - /perception/object_detections_raw
           - /scene_camera/depth/image_raw

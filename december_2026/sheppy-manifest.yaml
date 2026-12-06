@@ -3276,6 +3276,9 @@ nodes:
           scene_depth_topic: /scene_camera/depth/image_rect_raw
           # The grasp point along the approach from the brim's outer edge (m; negative: short of it).
           grasp_depth_m: -0.008
+          # The grasp target's nudge off the detected brim edge (m, arm frame): the wrist camera's calibration
+          # error. gen_1_5 reads the brim ~2 cm high and ~1 cm far from grab's view (2026-12-02, engines #84).
+          grasp_offset_m: [-0.008, 0.0, -0.021]
           # New frames whose brim edges must agree.
           detect_frames: 5
           # Where grab starts (rad, arm_joint_1..7 as /joint_states reports them).

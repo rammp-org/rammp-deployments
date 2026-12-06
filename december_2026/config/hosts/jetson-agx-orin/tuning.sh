@@ -2,7 +2,7 @@
 # Host tuning for a Seeed reComputer Robotics J5012 (Jetson AGX Orin 64GB, L4T R36) that runs the arm driver on one
 # NIC and the cameras on another. Why each setting, and what it measured, is in README.md next to this file.
 #
-#   sudo ./tuning.sh install   persist everything (boot unit + NetworkManager hook + sysctl + modules), apply it now
+#   sudo ./tuning.sh install   persist everything (boot unit + NetworkManager hook + sysctl + modules + tegra_se blacklist), apply it now
 #   sudo ./tuning.sh apply     apply the runtime settings once (what the unit and the hook run)
 #        ./tuning.sh check     report each setting; exit 1 if any is off
 #   sudo ./tuning.sh undo      remove the unit and the hook, and put the runtime settings back to the defaults
@@ -16,6 +16,8 @@ HOOK=/etc/NetworkManager/dispatcher.d/60-rammp-host-tuning
 BIN=/usr/local/sbin/rammp-host-tuning
 SYSCTL=/etc/sysctl.d/60-ros-dds-buffers.conf
 MODULES=/etc/modules-load.d/rammp-host-tuning.conf
+# The Security Engine crypto driver panics the kernel (README); the CPU's own AES/SHA instructions take over.
+BLACKLIST=/etc/modprobe.d/rammp-blacklist-tegra-se.conf
 # The arm NIC's NAPI threads: on the arm driver's RT core, one priority below Kortex's UDP receive thread (which the
 # driver creates at --rt-priority 80 minus 1). Change these with the driver's --cpu / --rt-priority.
 NAPI_CPU=11
@@ -105,6 +107,7 @@ check() {
   ok "CPU 11 isolated" "grep -qw isolcpus=11 /proc/cmdline && grep -qw rcu_nocbs=11 /proc/cmdline" \
     "add 'isolcpus=11 rcu_nocbs=11' to the default APPEND line of /boot/extlinux/extlinux.conf, reboot"
   ok "power mode MAXN" "nvpmodel -q 2>/dev/null | grep -q MAXN" "sudo nvpmodel -m 0"
+  ok "tegra_se not loaded (kernel panics)" "! lsmod | grep -qw ^tegra_se" "sudo $0 install, then reboot"
   ok "applied at boot and on NIC up" "systemctl is-enabled -q rammp-host-tuning 2>/dev/null && [ -x $HOOK ]" \
     "sudo $0 install"
   return $bad
@@ -118,6 +121,8 @@ install_() {
   sysctl -q -p "$SYSCTL"
   printf 'sch_ingress\ncls_flower\nact_gact\n' >"$MODULES"
   modprobe -a sch_ingress cls_flower act_gact
+  # Takes effect at the next boot: the driver loads from the root filesystem (not the initrd), by its device alias.
+  printf 'blacklist tegra_se\n' >"$BLACKLIST"
   # At boot: the multicast filter, before DDS starts. Wants=, not Requires=: a missing arm NIC delays the unit, it
   # doesn't skip it.
   cat >"$UNIT" <<EOF
@@ -155,7 +160,7 @@ undo() {
   ifs=$(sed -n 's/^Environment=ARM_IF=\(\S*\) CAM_IF=\(\S*\)$/\1 \2/p' "$UNIT" 2>/dev/null)
   [ -n "$ifs" ] && read -r ARM_IF CAM_IF <<<"$ifs"
   systemctl disable --now rammp-host-tuning.service 2>/dev/null
-  rm -f "$UNIT" "$HOOK" "$BIN" "$MODULES"
+  rm -f "$UNIT" "$HOOK" "$BIN" "$MODULES" "$BLACKLIST"
   systemctl daemon-reload
   tc qdisc del dev "$ARM_IF" clsact 2>/dev/null
   cam_irqs | while read -r irq _; do echo 0 >"/proc/irq/$irq/smp_affinity_list"; done
@@ -164,6 +169,7 @@ undo() {
   # A live link can't take EEE back (lan743x: "EEE initialization failed"); a reboot restores it.
   echo "EEE left off on $ARM_IF until the next reboot"
   echo "left in place: $SYSCTL (DDS buffers)"
+  echo "tegra_se loads again at the next reboot"
 }
 
 case "${1:-}" in

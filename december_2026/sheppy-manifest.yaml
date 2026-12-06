@@ -4260,10 +4260,11 @@ nodes:
           # Mock only: place fails at this phase (carry, lower, open, return), to try the UI's error panel.
           mock_fail: ""
           # place_here's tap-to-place (place_container/spots.py): the scene camera's depth (aligned to colour), its
-          # camera_info, and the scene segmenter's detections (the table's mask; "" = a plane fit to the depth only).
+          # camera_info, and the scene segmenter's detections (the table's mask; "" = a plane fit to the depth only):
+          # the raw ones, as rfdetr_tracking publishes them, not object_tracker's tracked ones.
           scene_depth_topic: /scene_camera/depth/image_rect_raw
           scene_info_topic: /scene_camera/color/camera_info
-          detections_topic: /perception/object_detections
+          detections_topic: /perception/object_detections_raw
           # Wait this long (s) for the scene camera's depth, camera_info and tf.
           scene_wait_s: 3.0
           # The offered spots: this far apart (m); the table must reach this far past the container's footprint (m);
@@ -4344,7 +4345,7 @@ nodes:
           - /scene_camera/color/image_raw
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
-          - /perception/object_detections
+          - /perception/object_detections_raw
       - id: place_container_mock
         kind: docker
         container:

@@ -71,6 +71,8 @@ overrides:
     use_orchestrator: false
   place_container:
     use_orchestrator: false
+    # daily runs rfdetr, not rfdetr_tracking: its detections are on the plain topic, there is no _raw.
+    detections_topic: /perception/object_detections
   # The eating tasks: feeding and drinking (release pins, outside the engines repo).
   feeding:
     use_orchestrator: false

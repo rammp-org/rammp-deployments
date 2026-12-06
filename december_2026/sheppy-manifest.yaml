@@ -1485,7 +1485,8 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin: dev's
-      # 07bb8d1 (#29 the counter under the microwave, #32 two tables and a cup on a food container), newer than
+      # 9f27063 (#29 the counter under the microwave, #32 two tables and a cup on a food container, #33 votes
+      # fade on every vote and a cup in a food container is the container), newer than
       # scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a) but built against the same rammp-interfaces-ros2 ref
       # (v2.3.0, odom3d/Dockerfile INTERFACES_REF), so the two still read each other's messages. It must run
       # with rfdetr_tracking: that publishes /perception/object_detections_raw, and this publishes
@@ -1507,7 +1508,7 @@ nodes:
       - id: odom3d
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-07bb8d1925db715b7ef6179c06de5ead2614b628
+          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-9f27063bfb95a547c31186e7f79acc9d54d2eb8e
           network_mode: host
           ipc: host
           user: "1000:1000"

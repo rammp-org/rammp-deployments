@@ -660,8 +660,10 @@ nodes:
       # subscribing to one makes the camera node encode it. Debug overlays (`…overlay…`, e.g.
       # microwave_place's raw RGB sam3_overlay) are excluded too. (Measured: scene camera 18% → 54% CPU,
       # wrist 22% → 37%.) The wrist publishes no JPEG transport, so there is no wrist color here.
-      # /perception/table_clear is excluded for the same reason: odom3d computes it only while something
-      # subscribes, and each message carries a depth-sized mono16 label image (512 KB at 640x400, ~5 Hz).
+      # /perception/table_clear is recorded, and this recorder is then its subscriber: odom3d computes it
+      # only while something subscribes, so it runs on every detection frame while this records. Each message
+      # with a table in view carries a depth-sized mono16 label image (512 KB at 640x400, ~5 Hz: about
+      # 2.5 MB/s on top of the figure below).
       # Measured 7.8 MB/s ≈ 225 GB per 8 h day: offload daily.
       - id: everything
         kind: docker
@@ -682,7 +684,7 @@ nodes:
           command:
             - bash
             - -c
-            - test -w /bags || { echo "recorder cannot write /bags; run sudo chown 1000:1000 /home/snorlax/rammp_bags" >&2; exit 1; } && exec ros2 bag record -o /bags/everything/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -a -x '.*/(image_raw|image_rect_raw)(/(theora|ffmpeg))?$|.*/color/image_raw/compressedDepth$|.*/depth/image_rect_raw/compressed$|.*overlay.*|/perception/table_clear'
+            - test -w /bags || { echo "recorder cannot write /bags; run sudo chown 1000:1000 /home/snorlax/rammp_bags" >&2; exit 1; } && exec ros2 bag record -o /bags/everything/$(date +%F_%H%M%S) --max-bag-duration 600 --include-hidden-topics -a -x '.*/(image_raw|image_rect_raw)(/(theora|ffmpeg))?$|.*/color/image_raw/compressedDepth$|.*/depth/image_rect_raw/compressed$|.*overlay.*'
         publishes: []
         subscribes: []
       # No mock: nothing in the graph consumes it.
@@ -1506,8 +1508,8 @@ nodes:
       #
       # /perception/table_clear (ObjectDetections): per shown table a "table" object (mask: the part of its
       # top that is not clear) and a "table clear" object (mask: the clear part), one message per raw
-      # detection frame with that frame's header. Computed only while something subscribes, which is why the
-      # `everything` recorder excludes it.
+      # detection frame with that frame's header. Computed only while something subscribes; the `everything`
+      # recorder is one such subscriber.
       #
       # Needs depth registered to color, and TF odom <- camera at image stamps. camera_extrinsic [0.0] takes
       # the camera from TF; [x, y, z, qx, qy, qz, qw] of the optical frame in base_frame replaces

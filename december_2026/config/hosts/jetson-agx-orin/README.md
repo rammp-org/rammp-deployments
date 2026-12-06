@@ -109,8 +109,17 @@ december_2026/config/hosts/jetson-agx-orin/battery_log.sh check          # any t
 - The logger also rebuilds `scripts/battery_report.py`'s page on every log in the directory, at start and hourly:
   `/home/snorlax/rammp_bags/battery/report.html`. It runs in a child process, so a slow rebuild never costs a sample,
   and the page is renamed into place, so it's never half written.
-- `check` says when the last sample arrived and when the report was rebuilt. No samples for a while just means the MIB
-  is off. `journalctl -u rammp-battery-log` has the logger's own log.
+- The same node keeps the MIB's latest `/base/control_status` (`rammp_common_interfaces/msg/ControlStatus`, on change
+  and every second) in `/home/snorlax/rammp_bags/battery/control_status.json`: one JSON object with the message's
+  fields, `time_local` and `unix_s` (when this host received it) and `mib_stamp_s` (its header stamp). It's rewritten
+  at most once a second and renamed into place. Read this file instead of running `ros2 topic echo` from a script:
+  each new ROS 2 process is a DDS participant that every node on the chair's network has to discover, about 600
+  packets per wheel each time.
+- The control status needs `rammp_common_interfaces`, which the service sources from
+  `/home/snorlax/rammp-interfaces-ros2/install/setup.bash` when it's there (`INTERFACES_SETUP=` to point elsewhere at
+  install). Without it the logger logs a warning and keeps the battery log alone.
+- `check` says when the last sample arrived, when the control status was last written and when the report was rebuilt.
+  No samples for a while just means the MIB is off. `journalctl -u rammp-battery-log` has the logger's own log.
 
 The report works on any copy of the logs too, any number of days and copies at once:
 

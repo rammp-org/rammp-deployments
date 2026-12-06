@@ -1,7 +1,9 @@
 #!/bin/bash
 # Battery log: a systemd service on this host, outside sheppy, that appends the MIB's /base/battery_state to one CSV
 # per calendar day for as long as this host is on, and rebuilds the report on them (report.html, in the same
-# directory) at start and hourly. README.md next to this file has the columns and how to read them.
+# directory) at start and hourly. It also keeps the MIB's latest /base/control_status in control_status.json there,
+# for readers that must not start a ROS 2 node of their own. README.md next to this file has the columns and how to
+# read them.
 #
 #   sudo ./battery_log.sh install   install and start the service; run again after a pull that touches it
 #        ./battery_log.sh check     report each piece; exit 1 if any is off
@@ -10,10 +12,13 @@
 # Runs on this host's ROS 2 (/opt/ros/$ROS_DISTRO, rclpy and rmw_cyclonedds_cpp), as the user that owns this checkout
 # (the one that runs sheppy; any sudoer can install it for them), and joins the fleet's DDS with
 # config/dds/cyclonedds-host.xml plus this host's robot (scripts/set_robot.py). Override LOG_DIR= to log elsewhere.
+# The control status needs rammp_common_interfaces: the service sources INTERFACES_SETUP when it exists, and logs the
+# battery alone when it doesn't.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/../../../.." && pwd)
 LOG_DIR=${LOG_DIR:-/home/snorlax/rammp_bags/battery}
 ROS_DISTRO=${ROS_DISTRO:-humble}
+INTERFACES_SETUP=${INTERFACES_SETUP:-/home/snorlax/rammp-interfaces-ros2/install/setup.bash}
 UNIT=rammp-battery-log
 # The checkout's owner, not the sudo caller: they own the logs and the files the service runs.
 RUN_USER=$(stat -c %U "$ROOT")
@@ -33,6 +38,18 @@ writable() { if [ "$(id -u)" = 0 ]; then sudo -u "$RUN_USER" test -w "$LOG_DIR";
 
 ros_ok() { bash -c "source /opt/ros/$ROS_DISTRO/setup.bash && python3 -c 'import rclpy, sensor_msgs.msg'" 2>/dev/null; }
 
+# Whether the service's environment has ControlStatus (sourced as in ExecStart).
+interfaces_ok() {
+  bash -c "source /opt/ros/$ROS_DISTRO/setup.bash && source '$INTERFACES_SETUP' &&
+    python3 -c 'import rammp_common_interfaces.msg as m; m.ControlStatus'" >/dev/null 2>&1
+}
+
+# Seconds since control_status.json was last written, or empty if there is none.
+control_age() {
+  local f="$LOG_DIR/control_status.json"
+  [ -s "$f" ] && echo $(($(date +%s) - $(stat -c %Y "$f")))
+}
+
 check() {
   local bad=0 age
   ok() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1 -- fix: $3"; bad=1; fi; }
@@ -50,6 +67,19 @@ check() {
     echo "info  last sample ${age} s ago -- normal if the MIB is off; otherwise see journalctl -u $UNIT"
   else
     echo "ok    sampling: last line ${age} s ago, $(($(wc -l <"$LOG_DIR/$(date +%F).csv") - 1)) today"
+  fi
+  if ! interfaces_ok; then
+    echo "info  no rammp_common_interfaces from $INTERFACES_SETUP: battery only, no control_status.json" \
+      "-- build rammp-interfaces-ros2 there (or set INTERFACES_SETUP=), then sudo $0 install"
+  else
+    age=$(control_age)
+    if [ -z "$age" ]; then
+      echo "info  no control_status.json yet -- normal if the MIB is off"
+    elif [ "$age" -gt 10 ]; then
+      echo "info  control_status.json last written ${age} s ago -- normal if the MIB is off"
+    else
+      echo "ok    control status: $LOG_DIR/control_status.json, written ${age} s ago"
+    fi
   fi
   if [ -f "$LOG_DIR/report.html" ]; then
     echo "info  report: $LOG_DIR/report.html, rebuilt $(date -r "$LOG_DIR/report.html" '+%F %H:%M') (hourly)"
@@ -85,7 +115,8 @@ User=$RUN_USER
 Environment=ROS_DOMAIN_ID=0
 Environment=RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 Environment=CYCLONEDDS_URI=file://$HOST_DDS,file://$ROBOT_DDS
-ExecStart=/bin/bash -c 'source /opt/ros/$ROS_DISTRO/setup.bash && exec python3 $ROOT/scripts/battery_logger.py --dir $LOG_DIR --report $LOG_DIR/report.html'
+# The interfaces add /base/control_status; without them (or if they fail to source) the battery is still logged.
+ExecStart=/bin/bash -c 'source /opt/ros/$ROS_DISTRO/setup.bash && { [ ! -f $INTERFACES_SETUP ] || source $INTERFACES_SETUP || true; } && exec python3 $ROOT/scripts/battery_logger.py --dir $LOG_DIR --report $LOG_DIR/report.html'
 # SIGINT closes the day's file; a crash or a missing NIC at boot (eno1) retries.
 KillSignal=SIGINT
 Restart=always
@@ -112,5 +143,5 @@ case "${1:-}" in
   install) install_ ;;
   check) check ;;
   undo) undo ;;
-  *) sed -n 2,12p "$0"; exit 2 ;;
+  *) sed -n 2,16p "$0"; exit 2 ;;
 esac

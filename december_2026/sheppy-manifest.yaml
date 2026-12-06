@@ -2295,10 +2295,6 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/fridge:/fridge_data
-            # The fridge's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
@@ -2348,16 +2344,6 @@ nodes:
           # go_to_start's pose, sent before an open: the arm's joints J1..J7 (deg). The web app's Fridge pose,
           # clear of the wheelchair and occupant layers; cuRobo plans the way there collision-free.
           start_joints_deg: [103.04, -30.7, -169.63, -123.05, 101.64, 110.04, 2.5]  # 11-12: the start of open run 20261112_194816 (it executed through)
-          # cuRobo plans every motion against the fridge: the node writes its collision world into
-          # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
-          # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
-          # that world's layers again (planner_base_layers, as the planner sees them: flatbot's floor; the
-          # chair's layers are the planner config's and stay in every world). planner_restore_world is put
-          # back when each action ends (resolved next to the planner's config).
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           # How each look measures the door's direction: handle_model (the printed handle's model fit to SAM 3's
           # mask on the depth, as the side grasp's estimator), handle (the bar and its plate), plane (a door-plane
           # fit over the whole image) or square (TESTING ONLY: the door taken as square to the arm).
@@ -2471,10 +2457,6 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/fridge:/fridge_data
-            # The fridge's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
@@ -2524,16 +2506,6 @@ nodes:
           # go_to_start's pose, sent before an open: the arm's joints J1..J7 (deg). The web app's Fridge pose,
           # clear of the wheelchair and occupant layers; cuRobo plans the way there collision-free.
           start_joints_deg: [103.04, -30.7, -169.63, -123.05, 101.64, 110.04, 2.5]  # 11-12: the start of open run 20261112_194816 (it executed through)
-          # cuRobo plans every motion against the fridge: the node writes its collision world into
-          # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
-          # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
-          # that world's layers again (planner_base_layers, as the planner sees them: flatbot's floor; the
-          # chair's layers are the planner config's and stay in every world). planner_restore_world is put
-          # back when each action ends (resolved next to the planner's config).
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           # How each look measures the door's direction: handle_model (the printed handle's model fit to SAM 3's
           # mask on the depth, as the side grasp's estimator), handle (the bar and its plate), plane (a door-plane
           # fit over the whole image) or square (TESTING ONLY: the door taken as square to the arm).
@@ -2650,10 +2622,6 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /tmp/fridge_hook_data:/fridge_data
-            # The fridge's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
             # Same robot config and chair layer files as the planner, for door-sweep preflight.
             - ./config/robots/current:/config/robot:ro
         # Defaults for every value a deployment may change per robot or from the sheppy
@@ -2784,16 +2752,6 @@ nodes:
           look_from_scene: false
           look_standoff_m: 0.45
           look_height_m: 0.20
-          # cuRobo plans every motion against the fridge: the node writes its collision world into
-          # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
-          # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
-          # that world's layers again (planner_base_layers, as the planner sees them: flatbot's floor; the
-          # chair's layers are the planner config's and stay in every world). planner_restore_world is put
-          # back when each action ends (resolved next to the planner's config).
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           planner_sweep_config: /config/robot/curobo/planner.yaml
           # planner_poll_s: how often a request to the planner polls for its answer, in seconds (0.002 on the
           # chair's replay); 0 = arm.poll_s, as before. Motions keep arm.poll_s.
@@ -3201,10 +3159,6 @@ nodes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-            # The microwave's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough. The fridge capability uses the same directory.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
             # Every run's folder (run.jsonl, console.log, bag/), kept on the host. /tmp on the Jetson: copy it off.
             - /home/snorlax/daily/data/button_press:/button_press_data
         params:
@@ -3235,16 +3189,6 @@ nodes:
           prepress_aim_mm: [0.0, 0.0]
           record_bag: true
           bag_frame_hz: 1.0
-          # cuRobo plans the long moves (staging, back to start, bail) against the microwave and its counter: the
-          # node writes them into planner_world_dir (the volume above; the planner sees it at
-          # planner_world_dir_in_planner, "" = the same path) and loads them with set_world. A pushed world
-          # replaces the robot's world.yaml, so it lists that world's layers again (planner_base_layers, as the
-          # planner sees them: flatbot's floor; the chair's layers are the planner config's and stay in every
-          # world). planner_restore_world is put back when each action ends.
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
           "arm.tool_z": 0.12
           "arm.dt": 0.02

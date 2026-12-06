@@ -4514,3 +4514,286 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
+
+  - name: fridge_peering_mode
+    description: Fridge peering -- look inside the open fridge with the wrist camera (joystick) and take a container out (rammp-kitchen-capability-engines)
+    select: single
+    alternatives:
+      # Transcribed from rammp-kitchen-capability-engines' capabilities/fridge_peering_mode/rammp-alternative.yaml
+      # at the branch fridge_pick_and_place, 49bec887 (not on engines dev yet), diverging as the fridge node
+      # above says. Two more differences: wrist_depth_topic is the OAK's /wrist_camera/depth/image_rect_raw (the
+      # fragment's /wrist_camera/aligned_depth_to_color/image_raw is not published on these robots), and
+      # use_orchestrator is declared.
+      #
+      # LOCAL BUILD, as fridge_real: engines dev's `:dev` image is an older fridge_peering_mode with other
+      # actions and parameters, so neither alternative here pulls. Build it on the robot from that branch with
+      # engines dev merged in (the branch's own Dockerfile pins an older rammp-base):
+      #   docker build --network host -f capabilities/fridge_peering_mode/Dockerfile -t <this image> .
+      # Both alternatives move to `:dev` once the branch lands on engines dev.
+      #
+      # Needs arm, arm_state_publisher, planner, static_tf, both cameras, scene_segmenter, object_tracker
+      # (odom3d: the fridge's 3D box), sam3 (take_out) and the base's MIB (the joystick). No node here publishes
+      # the plane detector's `fridge_frame`: without it `peer` gets in front of the fridge from the odom3d box,
+      # then searches instead of following the back wall.
+      #
+      # The base: `peer` with teleop (a dry run too) and every executing action take the wheelchair base to
+      # SHARED, so the joystick moves the camera and the chair stays still, and release it to IDLE afterwards:
+      # the user re-enables driving from the joystick. base_shared false leaves the base alone.
+      #
+      # Run ONE fridge_peering_mode node: two on the same DDS domain both take every goal. allow_execute is
+      # false by default: every goal is a dry run until it is flipped in the TUI (`p`), with someone on the
+      # e-stop (teleop has no deadman). Send a goal as the fridge node shows, to
+      # /fridge_peering_mode/execute_action with engine_id fridge_peering_mode, action_id peer or take_out.
+      #
+      # In no profile: not yet run on an arm.
+      - id: fridge_peering_mode_local
+        kind: docker
+        ros_node_name: fridge_peering_mode
+        container:
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode:local
+          pull_policy: never
+          network_mode: host
+          ipc: host
+          # The node's installed executable, as the image's CMD runs it; sheppy appends
+          # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
+          command: ["/module_ws/install/fridge_peering_mode/lib/fridge_peering_mode/fridge_peering_mode_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        params:
+          # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
+          # with the orchestrator and waits for it.
+          use_orchestrator: true
+          # arm.*: every tunable of self.arm
+          "arm.tool_z": 0.12
+          "arm.dt": 0.02
+          "arm.joint_speed": 0.85
+          "arm.cart_speed": 0.16
+          "arm.contact_joint_speed": 0.5
+          "arm.contact_cart_speed": 0.09
+          "arm.min_duration_s": 1.0
+          "arm.cart_step_m": 0.02
+          "arm.cart_step_deg": 5.0
+          "arm.rot_equiv_m": 0.15
+          "arm.max_knot_jump_deg": 20.0
+          "arm.path_tol_rad": 0.15
+          "arm.gripper_force": 0.5
+          "arm.gripper_speed": 0.5
+          "arm.frame": "arm_mount"
+          "arm.go_to_speed_scale": 0.3
+          "arm.go_to_timeout_s": 120.0
+          "arm.go_to_track_m": 0.01
+          "arm.go_to_track_deg": 2.0
+          "arm.max_ik_err": 0.02
+          "arm.max_step_jump_deg": 20.0
+          "arm.j6_guard_deg": 115.0
+          "arm.j4_guard_deg": 144.0
+          "arm.max_continuous_delta_deg": 170.0
+          "arm.keep_out_err": 9.0
+          "arm.ik_max_iterations": 200
+          "arm.clearance_query_m": 0.5
+          "arm.fingertip_open_rad": 0.0
+          "arm.finger_closed_rad": 0.7
+          "arm.state_wait_s": 10.0
+          "arm.state_stale_s": 0.5
+          "arm.diagnostics_stale_s": 3.0
+          "arm.goal_accept_s": 5.0
+          "arm.result_margin_s": 30.0
+          "arm.poll_s": 0.01
+          "arm.cancel_settle_s": 0.4
+          "arm.halt_status_wait_s": 0.2
+          "arm.planner_wait_s": 5.0
+          "arm.go_to_settle_s": 0.3
+          "arm.gripper_period_s": 0.02
+          "arm.gripper_moved": 0.002
+          "arm.gripper_judge_after_s": 0.5
+          "arm.gripper_still_s": 0.3
+          "arm.plan_timeout_s": 30.0
+          "arm.service_wait_s": 5.0
+          "arm.service_call_s": 10.0
+          "arm.stream_timeout_s": 0.1
+          "arm.publisher_match_s": 1.0
+          "arm.close_stream_wait_s": 1.0
+          "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
+          "arm.mock_urdf": ""
+          # this capability (fridge_peering_mode/node.py PARAMS)
+          allow_execute: false
+          base_shared: true
+          base_shared_required: true
+          base_owner_id: "fridge_peering_mode"
+          base_enter_timeout_s: 3.0
+          base_status_timeout_s: 1.5
+          base_profile: 0
+          rate_hz: 50.0
+          stream_timeout_s: 0.2
+          base_frame: "arm_mount"
+          fridge_frame: "fridge_frame"
+          verify_fridge_z: true
+          driver_ee_frame: "arm_end_effector_link"
+          ee_link: "arm_tool_frame"
+          static_tf_timeout_s: 5.0
+          optical_axis: "+z"
+          roll_reference_ee_axis: "+x"
+          roll_reference_fridge_axis: "+x"
+          roll_deg: 180.0
+          up_frame: "arm_mount"
+          up_axis: "+z"
+          fridge_tf_wait_s: 5.0
+          standoff_distance: 0.4
+          offset_x: 0.0
+          offset_y: 0.0
+          search_when_no_fridge: true
+          search_range_m: 0.15
+          front_detections_topic: "/perception/object_detections"
+          front_class: "fridge"
+          front_min_score: 0.3
+          front_normal: "robot_forward"
+          front_offset_m: 0.0
+          front_frame: "fridge_front_frame"
+          front_tf_hz: 10.0
+          front_max_age_s: 5.0
+          scene_homing: true
+          scene_source: "auto"
+          scene_front_standoff_m: 0.05
+          scene_front_height_offsets_m: [0.0, 0.1, 0.2, -0.1]
+          scene_front_standoffs_m: [0.05, 0.1, 0.2]
+          scene_box_point: [0.75, 0.5]
+          scene_detections_topic: "/perception/object_detections"
+          scene_depth_topic: "/scene_camera/depth/image_rect_raw"
+          scene_camera_info_topic: "/scene_camera/color/camera_info"
+          scene_class: "fridge"
+          scene_min_score: 0.5
+          scene_window_frac: 0.1
+          scene_depth_percentile: 50.0
+          scene_depth_range_m: [0.3, 3.0]
+          scene_min_samples: 30
+          scene_frames: 5
+          scene_wait_s: 3.0
+          scene_standoff_m: 0.4
+          scene_approach: "robot_forward"
+          scene_forward_axis: "+x"
+          unwind_limits: true
+          unwind_extra_rad: 0.05
+          unwind_max_rad: 0.25
+          sam3_service: "/perception/sam3/detect"
+          wrist_color_topic: "/wrist_camera/color/image_raw"
+          wrist_depth_topic: "/wrist_camera/depth/image_rect_raw"
+          wrist_camera_info_topic: "/wrist_camera/color/camera_info"
+          take_sam3_threshold: 0.4
+          take_mask_erode_px: 2
+          take_depth_range_m: [0.1, 1.2]
+          take_frames: 3
+          take_agree_m: 0.02
+          take_timeout_s: 20.0
+          fridge_depth_m: 0.45
+          corridor_clearance_m: 0.05
+          corridor_back_m: 0.15
+          take_fridge_tf_wait_s: 1.0
+          take_fridge_plane_max_age_s: 300.0
+          grasp_depth_m: 0.03
+          grasp_up_m: 0.0
+          pregrasp_m: 0.12
+          lift_m: 0.02
+          take_speed: 0.06
+          take_max_reach_m: 0.6
+          take_guard_margin_deg: 3.0
+          grip_open: 0.0
+          grip_force: 0.5
+          grip_empty_above: 0.97
+          grip_max_width_m: 0.085
+          twist_frame: "arm_mount"
+          max_speed: 0.08
+          kp_lin: 2.0
+          kp_ang: 2.0
+          max_lin: 0.12
+          max_ang: 0.4
+          max_lead_m: 0.05
+          lead_slowdown_m: 0.02
+          u_limits: [-0.35, 0.35]
+          v_limits: [-0.3, 0.3]
+          standoff_limits: [0.08, 0.45]
+          follow_mode: "continuous"
+          follow_settle_s: 0.5
+          follow_stale_s: 2.0
+          follow_w0: 2.0
+          follow_max_rate_deg_s: 4.0
+          follow_max_shift_rate: 0.02
+          follow_deadband_deg: 1.0
+          follow_deadband_m: 0.005
+          follow_max_tilt_deg: 15.0
+          follow_max_shift_m: 0.05
+          follow_max_step_deg: 5.0
+          follow_max_step_m: 0.03
+          joystick_topic: "/rammp/joystick/xy_twist"
+          stick_signs: [-1.0, 1.0]
+          deadzone: 0.0
+          expo: 2.0
+          joystick_timeout_s: 0.25
+          fridge_tf_timeout_s: 1.0
+          ee_state_timeout_s: 0.2
+        publishes:
+          - /fridge_peering_mode/status
+          - /tf
+          - /rammp/drive_command
+          - /fridge_peering_mode/goal_pose
+          - /fridge_peering_mode/commanded_twist
+          - /fridge_peering_mode/servo_target
+          - /fridge_peering_mode/followed_plane
+          - /fridge_peering_mode/take_out_grasp
+          - /fridge_peering_mode/take_out_object
+        subscribes:
+          - /tf
+          - /tf_static
+          - /rammp/joystick/xy_twist
+          - /rammp/mib/status
+          - /base/control_status
+          - /perception/object_detections
+          - /scene_camera/depth/image_rect_raw
+          - /scene_camera/color/camera_info
+          - /wrist_camera/depth/image_rect_raw
+          - /wrist_camera/color/camera_info
+      - id: fridge_peering_mode_mock
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode:local
+          pull_policy: never
+          network_mode: host
+          ipc: host
+          # The node's installed executable, as the image's CMD runs it; sheppy appends
+          # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
+          command: ["/module_ws/install/fridge_peering_mode/lib/fridge_peering_mode/fridge_peering_mode_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        params:
+          use_orchestrator: true
+          mock: true
+        publishes:
+          - /fridge_peering_mode/status
+          - /tf
+          - /rammp/drive_command
+          - /fridge_peering_mode/goal_pose
+          - /fridge_peering_mode/commanded_twist
+          - /fridge_peering_mode/servo_target
+          - /fridge_peering_mode/followed_plane
+          - /fridge_peering_mode/take_out_grasp
+          - /fridge_peering_mode/take_out_object
+        subscribes:
+          - /tf
+          - /tf_static
+          - /rammp/joystick/xy_twist
+          - /rammp/mib/status
+          - /base/control_status
+          - /perception/object_detections
+          - /scene_camera/depth/image_rect_raw
+          - /scene_camera/color/camera_info
+          - /wrist_camera/depth/image_rect_raw
+          - /wrist_camera/color/camera_info

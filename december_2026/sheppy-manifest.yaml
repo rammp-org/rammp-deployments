@@ -3363,7 +3363,7 @@ nodes:
       # (and .mock.yaml) at engines dev adb94c3, diverging as the fridge node above says.
       #
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
-      # both cameras and scene_segmenter, and the ring detector's model in /home/snorlax/oxo on the host. profiles/daily.yaml brings all of them up.
+      # both cameras and scene_segmenter. profiles/daily.yaml brings all of them up.
       #
       # Run ONE grab_container node: two on the same DDS domain both take every goal. allow_execute is true by
       # default, so the node comes up armed: bring it up only with someone on the e-stop. Flip it to false
@@ -3386,12 +3386,10 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
-          # The ring detector's weights (model_path) on the flatbot; they are not in the image.
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-            - /home/snorlax/oxo:/models:ro
           # The ring detector's YOLO runs on the GPU (the mock has none and needs none), through JetPack's
           # NVIDIA runtime, not --gpus: on snorlax `gpus: all` fails at start ("invoking the NVIDIA Container
           # Runtime Hook directly ... is not supported").
@@ -3403,8 +3401,9 @@ nodes:
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
-          # The YOLO segmentation weights with the ring's `grabber` class (the volume above).
-          model_path: /models/best.pt
+          # The YOLO segmentation weights with the ring's `grabber` class: the brim detector fine-tuned on RAMMS
+          # renders, installed in the image (engines capabilities/grab_container/models/README.md).
+          model_path: /module_ws/install/grab_container/share/grab_container/models/food_container_brim_seg.pt
           # Wrist camera (the flatbot's OAK-D); depth must be aligned to colour. camera_frame "" = the
           # colour image's frame_id.
           color_topic: /wrist_camera/color/image_raw

@@ -1589,8 +1589,8 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-mapping's rammp-alternative.nvblox.yaml. NOT A RELEASE pin: the
-      # repo has no release yet, so this runs :main, which CI pushes on every merge to main, pulled at every
-      # start (prefer_latest), as ui_bridge does. Move it to a release tag once there is one.
+      # repo has no release yet, so this pins the immutable sha-<commit> image CI published from main's
+      # 65c4eab (rammp-mapping#2, the nvblox image). Move it to a release tag once there is one.
       # Diverges from the fragment: the fleet DDS config and robot interface file, as every docker node here.
       #
       # nvblox (Isaac ROS 3.2.5) integrates the scene camera's depth, posed from TF, into a TSDF on the GPU
@@ -1606,8 +1606,7 @@ nodes:
       - id: mapper_nvblox
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-mapping/nvblox:main
-          pull_policy: prefer_latest
+          image: ghcr.io/rammp-org/rammp-mapping/nvblox:sha-65c4eabda37ac55e5f1b614a535fc08564bf2a01
           runtime: nvidia
           network_mode: host
           ipc: host
@@ -1837,10 +1836,10 @@ nodes:
     description: Sends the mapper's mesh, and the chair's pose in it, to the Unreal UI's 3D view
     select: single
     alternatives:
-      # Transcribed from rammp-UI-bridge's rammp-alternative.map-stream.yaml (rammp-UI-bridge#25). The same
-      # image and tag as ui_bridge; NOT IN :main until #25 merges, and this node does nothing useful before
-      # then (the executable is missing and the container exits). Diverges from the fragment: the fleet DDS
-      # config and robot interface file, and :main as ui_bridge has it.
+      # Transcribed from rammp-UI-bridge's rammp-alternative.map-stream.yaml (rammp-UI-bridge#25). NOT A
+      # RELEASE pin: the immutable sha-<commit> image CI published from main's ff34d20 (#25, with ramms-tools
+      # pinned to its v0.5.0 release by #26), not ui_bridge's :main; move it to a release tag once there is
+      # one. Diverges from the fragment: the fleet DDS config and robot interface file.
       #
       # map_stream_node keeps the whole of the mapper's map and sends it to RammpUI (MESH_BLOCKS on RMSS
       # channel 200, the port ui_bridge's camera stream uses): all of it whenever it connects, then the
@@ -1850,8 +1849,7 @@ nodes:
       - id: ui_map_stream
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-ui-bridge:main
-          pull_policy: prefer_latest
+          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-ff34d20635f41493b8b820344fa5e4377415d834
           network_mode: host
           ipc: host
           command: ["/module_ws/install/rammp_ui_bridge/lib/rammp_ui_bridge/map_stream_node"]

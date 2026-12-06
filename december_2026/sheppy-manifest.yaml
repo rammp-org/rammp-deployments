@@ -3360,7 +3360,8 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-kitchen-capability-engines' capabilities/grab_container/rammp-alternative.yaml
-      # (and .mock.yaml) at engines dev adb94c3, diverging as the fridge node above says.
+      # (and .mock.yaml) at engines dev adb94c3 (grasp_source and gpd_threads at fd7db84, engines #114),
+      # diverging as the fridge node above says.
       #
       # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame), static_tf,
       # both cameras and scene_segmenter. profiles/daily.yaml brings all of them up.
@@ -3424,6 +3425,12 @@ nodes:
           grasp_offset_m: [-0.008, 0.0, -0.021]
           # New frames whose brim edges must agree.
           detect_frames: 5
+          # Where the brim's edge comes from: ring (the YOLO ring detector) or gpd (GPD on the wrist depth, in
+          # the gripper's plane; the ring detector when it finds no grasp). gpd is opt-in until attended runs
+          # confirm it on the black-brim tupperware. A goal's grasp_source overrides it.
+          grasp_source: ring
+          # GPD's CPU threads, for the second or two it runs at the view.
+          gpd_threads: 4
           # Where grab starts (rad, arm_joint_1..7 as /joint_states reports them).
           home_joints: [0.067, -1.8971, -3.137, -2.2691, -0.211, -0.6831, 1.725]
           # The driver's impedance profile for `impedance` goals: default, soft, medium or stiff.

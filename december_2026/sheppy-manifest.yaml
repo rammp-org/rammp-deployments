@@ -4342,8 +4342,11 @@ nodes:
           adjust_mode: pose
           # With blend: joints = the carrying motion through our planned joints (go_to_joint_configs), so the
           # arm keeps the start's posture; pose = hand poses, cuRobo picks the joints (it chose another posture
-          # at the spot on 2026-11-10, and reset could not undo it).
-          carry_targets: joints
+          # at the spot on 2026-11-10, and reset could not undo it); level = the engine's default (level_path.py):
+          # tries the hand angles in hand_angles_deg, carries to the lowest height that plans, then straight
+          # down. joints only points the hand straight out from the base, which can't reach the table ~0.76 m
+          # out on gen_1_5 (2026-12-05, cuRobo plan-only: -30 deg reaches, 0 deg doesn't).
+          carry_targets: level
           # After the gripper opens, the hand goes this far (m) straight down before the retreat, which then
           # doesn't lift; 0.0 = off (the retreat lifts by hold_press).
           release_drop: 0.01

@@ -3422,6 +3422,19 @@ nodes:
           # The grasp target's nudge off the detected brim edge (m, arm frame): the wrist camera's calibration
           # error. gen_1_5 reads the brim ~2 cm high and ~1 cm far from grab's view (2026-12-02, engines #84).
           grasp_offset_m: [-0.008, 0.0, -0.021]
+          # Set false to opt out of whole-route preflight for executing streamed grabs (engines #119, 18c5007).
+          check_streamed_route: true
+          # The approach's angle round the brim from the table's free space (odom3d's /perception/table_clear):
+          # the angles in approach_sweep_deg (degrees round the brim from the point nearest the arm's base,
+          # counter-clockwise from above; the farthest from 0 first) whose corridor on the table is clear go into
+          # the preflight, in that order. Only clear table counts: past the table's edge (a wall, a fridge) is
+          # blocked. false (the default: the daily profile runs no odom3d): the preflight's own order from the
+          # node's grasp_around_deg. Turn it on only in a profile that runs odom3d: without table_clear every
+          # grab refuses, dry runs included.
+          approach_free_space: false
+          approach_sweep_deg: [0.0, 90.0]
+          approach_step_deg: 15.0
+          table_clear_topic: /perception/table_clear
           # New frames whose brim edges must agree.
           detect_frames: 5
           # Where grab starts (rad, arm_joint_1..7 as /joint_states reports them).
@@ -3491,6 +3504,7 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
+          - /perception/table_clear
       - id: grab_container_mock
         kind: docker
         container:
@@ -3518,6 +3532,7 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
+          - /perception/table_clear
 
   - name: microwave
     description: Microwave door open and close (rammp-kitchen-capability-engines)

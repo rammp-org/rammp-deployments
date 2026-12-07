@@ -68,6 +68,7 @@ selections:
   microwave_grab: microwave_grab_dev
   button_press: button_press_dev
   grab_container: grab_container_dev
+  place_container: place_container_dev
   # The hook fridge (experimental): the one that has opened this chair's fridge.
   fridge: fridge_hook
   # Built on the robot, never pulled (the manifest's node says how). Comes up dry
@@ -106,6 +107,11 @@ overrides:
     # snorlax, 2026-12-07.
     approach_free_space: true
     approach_sweep_deg: [15.0, 45.0]
+  place_container:
+    # The hand's heading is free while carrying: `joints` (the manifest's value until
+    # #260) refused every place_here on this chair, the spot out of reach straight
+    # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
+    carry_targets: level
   fridge:
     # As in gen_1_5_fridge_hook.yaml (the reasons are there).
     mount_tilt_deg: 30
@@ -126,3 +132,9 @@ overrides:
     open_timing_enabled: true
     stage_viz_enabled: true
     open_hook_home_preset: home
+    # On top of those, what the open and close of 2026-12-06 (18:56, snorlax) ran
+    # with: this fridge's handle length, the grasp 10 cm up it ("grasping 10.0 cm
+    # above" in that run's log), and a slower pull.
+    handle_length_m: 0.3302
+    open_grasp_offset_m: 0.1
+    open_speed: 0.5

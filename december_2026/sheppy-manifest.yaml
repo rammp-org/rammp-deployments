@@ -1993,13 +1993,13 @@ nodes:
           - /perception/object_detections
       # The same orchestrator at a fixed image, for a profile that pins its versions
       # (0_december_2026_demo_launch). rammp-orchestrator has no release yet, so this is the image
-      # its CI built for dev 5c377fa (rammp-base 2.4.0-jp6, 2026-12-05; CI green).
+      # its CI built for dev c0c2d3c (rammp-base 2.4.0-jp6, 2026-12-07; CI green).
       - id: orchestrator_pinned
         kind: docker
         ros_node_name: rammp_orchestrator
         container:
           <<: *orchestrator_container
-          image: ghcr.io/rammp-org/rammp-orchestrator:sha-5c377fa43d4d98da62234789137ecbb19ad67bdf
+          image: ghcr.io/rammp-org/rammp-orchestrator:sha-c0c2d3c4132e6c5690a09ba4955e4652f95af975
         params: *orchestrator_params
         publishes: *orchestrator_publishes
         subscribes: *orchestrator_subscribes

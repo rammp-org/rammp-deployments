@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Install a RammpUI build from a rammp-ui test-build release and point
+# Install a RammpUI build from a rammp-ui release and point
 # /opt/rammp/ui/latest at it, which is what sheppy's unreal_ui node runs.
 # Run it on the robot as the user sheppy runs as (not with sudo):
 #
-#   scripts/install_ui.sh                     # the newest test build
-#   scripts/install_ui.sh test-main-25ead58   # a given build; also how to roll back
+#   scripts/install_ui.sh                                   # the newest Shipping build
+#   scripts/install_ui.sh v0.3.0                            # a given release; also how to roll back
+#   scripts/install_ui.sh --development                     # the newest Development build
+#   scripts/install_ui.sh --development test-main-25ead58   # a given test build
+#
+# Shipping is the optimized build, for use on the chair. Development has the
+# developer console and test commands. The numbered releases (v0.3.0 on) have
+# both; the test builds (test-*) are Development only.
 #
 # A build already under /opt/rammp/ui is not downloaded again. Restart
 # unreal_ui afterwards (`r` on it in the sheppy TUI) to run the new build.
@@ -21,6 +27,23 @@ set -euo pipefail
 repo=rammp-org/rammp-ui
 root=${RAMMP_UI_ROOT:-/opt/rammp/ui}
 
+config=Shipping
+tag=
+for arg in "$@"; do
+    case $arg in
+        --development) config=Development ;;
+        -*) echo "Unknown option $arg. Usage: $0 [--development] [release tag]" >&2; exit 2 ;;
+        *) tag=$arg ;;
+    esac
+done
+# jq test for a release asset's name: this config's Jetson zip. The Development
+# zip has no config in its name (RammpUI-v0.3.1-LinuxArm64.zip).
+if [ "$config" = Shipping ]; then
+    is_build='endswith("-Shipping-LinuxArm64.zip")'
+else
+    is_build='(endswith("-LinuxArm64.zip") and (contains("-Shipping-") | not))'
+fi
+
 # Also when it exists but is root's (made with a plain `sudo mkdir`):
 # install -d gives an existing directory the owner too.
 if [ ! -w "$root" ]; then
@@ -36,12 +59,23 @@ if [ ! -e "$root/vulkan-loader/libvulkan.so.1" ]; then
     cp -P "$src"/libvulkan.so* "$root/vulkan-loader/"
 fi
 
-tag=${1:-$(gh release list -R "$repo" --limit 1 --json tagName --jq '.[0].tagName')}
 if [ -z "$tag" ]; then
-    echo "No release found in $repo. The test builds are drafts: is gh logged in as an account with write access?" >&2
+    # The newest release that has this config's build. The API does not list
+    # releases by date, so sort here.
+    tag=$(gh api --paginate "repos/$repo/releases" \
+        --jq ".[] | select(any(.assets[]; .name | $is_build)) | \"\(.created_at) \(.tag_name)\"" |
+        sort | tail -n 1 | cut -d' ' -f2)
+fi
+if [ -z "$tag" ]; then
+    echo "No release with a $config build found in $repo. The test builds are drafts: is gh logged in as an account with write access?" >&2
     exit 1
 fi
-asset=$(gh release view "$tag" -R "$repo" --json assets --jq '.assets[].name | select(endswith("-LinuxArm64.zip"))')
+asset=$(gh release view "$tag" -R "$repo" --json assets --jq ".assets[].name | select($is_build)")
+if [ -z "$asset" ]; then
+    echo "$tag has no $config build for the Jetson." >&2
+    if [ "$config" = Shipping ]; then echo "For its Development build: $0 --development $tag" >&2; fi
+    exit 1
+fi
 build=${asset%.zip}
 
 if [ -d "$root/$build" ]; then

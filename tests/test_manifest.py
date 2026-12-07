@@ -56,6 +56,25 @@ def test_nightly_arm_publishes_the_contact_residual():
     assert "/contact_monitor/residual" in arm["publishes"]
 
 
+def test_real_arm_default_contact_thresholds_are_the_drivers_loose():
+    # The driver's stock `loose` profile and its ceiling (kinova-gen3-ros2 docs/interface.md).
+    loose = [24.0, 24.0, 18.0, 18.0, 6.0, 6.0, 6.0]
+    ceiling = [30.0, 30.0, 22.0, 22.0, 7.0, 7.0, 7.0]
+    for alt_id in ("kinova_gen3_driver", "kinova_gen3_driver_nightly"):
+        theta = _alternative("arm", alt_id)["params"]["contact_thresholds_default"]
+        assert theta == loose
+        # The node exits on an integer array, and on a threshold above the ceiling.
+        assert all(isinstance(v, float) for v in theta)
+        assert all(v <= c for v, c in zip(theta, ceiling))
+    # The release arm, which the demo runs, enforces (the driver's default when unset).
+    assert (
+        _alternative("arm", "kinova_gen3_driver")["params"].get(
+            "contact_detection", "enforce"
+        )
+        == "enforce"
+    )
+
+
 FORCE_TOPICS = [
     "/contact_monitor/residual",
     "/joint_states",

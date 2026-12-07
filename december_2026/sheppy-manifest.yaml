@@ -777,6 +777,12 @@ nodes:
           arbitration_mode: disabled
           estop_clear_max_age_s: 1.0
           expect_gripper: true
+          # The contact detector's default profile (the one the driver starts in), N·m for joints
+          # 1..7, set to the driver's stock `loose` values: the stock default [16, 16, 12, 12, 4, 4, 4]
+          # stops the arm on the wrist in normal kitchen motion (#193). Detection stays `enforce`
+          # (the driver's default). Floats, not ints: an integer array is a type error. Read-only:
+          # takes effect on an arm restart.
+          contact_thresholds_default: [24.0, 24.0, 18.0, 18.0, 6.0, 6.0, 6.0]
         publishes:
           - /joint_states
           - /ee_state
@@ -841,6 +847,8 @@ nodes:
           # r in N·m, 50 Hz), so the `recorder` node can bag it from every demo and the thresholds
           # can be set from real runs (#193). Read-only: takes effect on an arm restart.
           contact_debug_topic: true
+          # As on kinova_gen3_driver: the default profile is the driver's stock `loose` (#193).
+          contact_thresholds_default: [24.0, 24.0, 18.0, 18.0, 6.0, 6.0, 6.0]
         publishes:
           - /contact_monitor/residual
           - /joint_states

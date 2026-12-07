@@ -22,11 +22,14 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# Three capability engines are selected: box_opening, ARMED (allow_execute) for the
-# touchscreen (its overrides below), and feeding and drinking on their dev builds
-# (the modules' `:latest`, rebuilt on every merge to their main, pulled at every
-# start). The orchestrator waits for engines to register; add one line under
-# `selections` per engine to bring another up.
+# Every capability engine but place_container is selected. The kitchen engines come
+# up ARMED (allow_execute) for the touchscreen, but fridge_peering_mode, which is dry
+# until flipped in the TUI (`p`); feeding and drinking run their dev builds (the
+# modules' `:latest`, rebuilt on every merge to their main, pulled at every start).
+# The hook fridge's open and microwave_place's place load the arm past the driver's
+# stock contact thresholds (#275): expect the arm to stop there until the engines
+# raise them for their contact. The orchestrator waits for engines to register; add
+# one line under `selections` per engine to bring another up.
 description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator, arm control panel and the six GMSL fisheyes
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -54,6 +57,18 @@ selections:
   # The eating engines on their dev builds (`:latest`) until they cut fixed releases.
   feeding: rammp_feeding_latest
   drinking: rammp_drinking_latest
+  microwave: microwave_dev
+  # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
+  # the tap has two engines answering (#241).
+  microwave_place: microwave_place_dev
+  microwave_grab: microwave_grab_dev
+  button_press: button_press_dev
+  grab_container: grab_container_dev
+  # The hook fridge (experimental): the one that has opened this chair's fridge.
+  fridge: fridge_hook
+  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
+  # (allow_execute false), unlike the others.
+  fridge_peering_mode: fridge_peering_mode_local
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel_nightly
   # The six GMSL fisheyes, 1280x800 JPEG at 30 fps each on /<name>/image_raw/compressed.
@@ -94,3 +109,29 @@ overrides:
     speed_scale: 0.5
     mission_frames: true
     video: true
+  grab_container:
+    # The approach comes round the brim from the table's free space (odom3d's
+    # /perception/table_clear: this profile runs odom3d). Both as set by hand on
+    # snorlax, 2026-12-07.
+    approach_free_space: true
+    approach_sweep_deg: [15.0, 45.0]
+  fridge:
+    # As in gen_1_5_fridge_hook.yaml (the reasons are there).
+    mount_tilt_deg: 30
+    start_joints_deg: [65.96, -49.42, -122.8, -130.55, 132.09, 104.52, 4.2]
+    handle_centre_to_face_m: 0.081
+    pin_behind_face_m: 0.019
+    hinge_along_door_m: 0.365
+    door_below_handle_m: 0.425
+    support_height_m: 0.4318
+    open_preflight_s: 72.0
+    sam3_timeout_s: 20.0
+    sam3_frame_keep_s: 8.0
+    arm.plan_timeout_s: 60.0
+    arm.service_call_s: 30.0
+    boxes_topic: /perception/object_detections
+    open_grip_check: report
+    open_door_angle_check: report
+    open_timing_enabled: true
+    stage_viz_enabled: true
+    open_hook_home_preset: home

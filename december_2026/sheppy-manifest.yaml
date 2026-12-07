@@ -3048,12 +3048,14 @@ nodes:
           # this node writes it; "" = planner_worlds under state_dir
           planner_worlds_as: ""
           planner_worlds_dir: ""
-          # how the arm flies the free air: "position" (the engine's default since 2026-12-04, owner: "implement all"
-          # the speed-ups: the looks, lines and home in position control, the arm following its path closely and
-          # fast, a short stand while the springs come in before the press, the press, the grip's contact and the
-          # set-down on them as ever; it does not give way to what it meets in the air) or "impedance" (every leg in
-          # the driver's joint impedance, as flown 2026-11-12 to 12-04). "position" is not flown yet
-          air_control: position
+          # how the arm flies the free air: "impedance" (here: every leg in the driver's joint impedance, the home
+          # slow under MEDIUM, as flown 2026-11-12 to 12-04) or "position" (the engine's own default since engines
+          # #139: the looks, the free-air lines and the home in position control, the home at HOME_SPEED 1.0 where
+          # body_layers is set, a short stand while the springs come in before the press, the press, the grip's
+          # contact and the set-down on them as ever; it does not give way to what it meets in the air).
+          # "position" is not flown yet: a profile sets it for attended runs (gen_1_5_full), and it becomes the
+          # default here once it has flown
+          air_control: impedance
           # the UI bridge's node: the base class's panel calls (ctx.update_user_panel) go to its
           # request_user_input, with the token the orchestrator pushes for each execution
           ui_bridge_node_name: ui_bridge_node

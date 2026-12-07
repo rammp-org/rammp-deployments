@@ -1490,9 +1490,10 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-org/rammp-perception's rammp-alternative.odom3d.yaml; NOT A RELEASE pin: dev's
-      # 64a9bb1 (#29 the counter under the microwave, #32 two tables and a cup on a food container, #33 votes
+      # e9f72e5 (#29 the counter under the microwave, #32 two tables and a cup on a food container, #33 votes
       # fade on every vote and a cup in a food container is the container, #34 a fridge wins over a microwave
-      # and the counter must agree with the depth, #35 /perception/table_clear and turned boxes), newer than
+      # and the counter must agree with the depth, #35 /perception/table_clear and turned boxes, #36
+      # table_clear leaves the robot's own arm out), newer than
       # scene_segmenter's rfdetr_tracking (0.1.0 = 5f12d6a) but built against the same rammp-interfaces-ros2 ref
       # (v2.3.0, odom3d/Dockerfile INTERFACES_REF), so the two still read each other's messages. It must run
       # with rfdetr_tracking: that publishes /perception/object_detections_raw, and this publishes
@@ -1509,7 +1510,9 @@ nodes:
       # /perception/table_clear (ObjectDetections): per shown table a "table" object (mask: the part of its
       # top that is not clear) and a "table clear" object (mask: the clear part), one message per raw
       # detection frame with that frame's header. Computed only while something subscribes; the `everything`
-      # recorder is one such subscriber.
+      # recorder is one such subscriber. The arm is not an obstacle in it: depth within 25 cm of the arm's
+      # links (the node's default robot_links, the Gen3's arm_* links, from TF) and at least 20 cm above the
+      # top does not mark the top under it not clear. A link without TF leaves the arm in (warned once).
       #
       # Needs depth registered to color, and TF odom <- camera at image stamps. camera_extrinsic [0.0] takes
       # the camera from TF; [x, y, z, qx, qy, qz, qw] of the optical frame in base_frame replaces
@@ -1521,7 +1524,7 @@ nodes:
       - id: odom3d
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-64a9bb1bb1f9e3877d99fdc1fcad01971045959d
+          image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-e9f72e550a4c4680c68807b2407920719935a79a
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -3429,10 +3432,11 @@ nodes:
           # The approach's angle round the brim from the table's free space (odom3d's /perception/table_clear):
           # the angles in approach_sweep_deg (degrees round the brim from the point nearest the arm's base,
           # counter-clockwise from above; the farthest from 0 first) whose corridor on the table is clear go into
-          # the preflight, in that order. Only clear table counts: past the table's edge (a wall, a fridge) is
-          # blocked. false (the default: the daily profile runs no odom3d): the preflight's own order from the
-          # node's grasp_around_deg. Turn it on only in a profile that runs odom3d: without table_clear every
-          # grab refuses, dry runs included.
+          # the preflight, in that order. Free: clear table, the blind spot and the container's own not-clear
+          # ring round it, and over the table box's near edge from the arm's side; past its other sides (a
+          # wall, a fridge, a microwave) is blocked (engines #132, 76907bc). false (the default: the daily
+          # profile runs no odom3d): the preflight's own order from the node's grasp_around_deg. Turn it on only
+          # in a profile that runs odom3d: without table_clear every grab refuses, dry runs included.
           approach_free_space: false
           approach_sweep_deg: [0.0, 90.0]
           approach_step_deg: 15.0

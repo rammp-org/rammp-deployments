@@ -3441,6 +3441,22 @@ nodes:
           approach_sweep_deg: [0.0, 90.0]
           approach_step_deg: 15.0
           table_clear_topic: /perception/table_clear
+          # With approach_free_space (engines #138): an executing grab goes home before it reads the free space,
+          # and uses a table_clear from after it got there (a hand parked low by the counter hides the table and
+          # reads as an obstacle). false: read it where the arm is.
+          free_space_from_home: true
+          # The corridor each heading needs free and what counts as free in it (engines #138, docs/interface.md
+          # "Approach angle"; floats: write 0.25, not a bare integer). The node refuses to start outside its ranges.
+          free_space_corridor_length_m: 0.25   # back from the brim's edge along the approach (m)
+          free_space_corridor_width_m: 0.12    # across it (m)
+          free_space_free_fraction: 1.0        # of its points free: all of them
+          free_space_blind_spot_m: 0.1643      # unseen table this close to the container's centre is free (m)
+          free_space_own_red_m: 0.1443         # not-clear table this close is the container's own (m)
+          # Unseen table this far inside the table box's near side counts as over the edge (m): odom3d leaves the
+          # counter's last few cm before its front edge out of the top (gen_1_5 2026-12-07, 18 placements: a
+          # free heading over -45..+45 in 14 at 0.02, 16 at 0.06).
+          free_space_edge_band_m: 0.06
+          free_space_edge_end_m: 0.12          # ... except this close to that side's ends: a cabinet or post (m)
           # New frames whose brim edges must agree.
           detect_frames: 5
           # Where grab starts (rad, arm_joint_1..7 as /joint_states reports them).

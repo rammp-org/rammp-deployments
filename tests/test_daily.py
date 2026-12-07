@@ -225,32 +225,16 @@ def test_the_eating_engines_run_in_daily_and_gen_1_5_full():
     _profiles_running_the_eating_engines(),
     ids=lambda v: v if isinstance(v, str) else None,
 )
-def test_eating_engines_write_their_world_where_the_planner_reads(
-    profile, name, chosen
-):
-    # set_world takes a path the planner opens, and the planner mounts only the
-    # robot's config, at /config/robot: the world goes in its curobo/task_worlds.
-    # Checked on the alternative each profile selects (gen_1_5_full: the :latest
-    # ones, which take the pinned ones' container through its YAML anchor) against
-    # the planner that profile selects.
+def test_eating_engines_hand_the_planner_no_world_file(profile, name, chosen):
+    # Feeding and drinking send their boxes over /rammp_curobo/update_scene
+    # (planner.world_via update_scene, #271): no world folder mounted, no world
+    # paths in RAMMP_SET. Checked on the alternative each profile selects
+    # (gen_1_5_full: the :latest ones, which take the pinned ones' container
+    # through its YAML anchor).
     container = alt(name, chosen)["container"]
-    assert (
-        "./config/robots/current/curobo/task_worlds:/planner_worlds"
-        in container["volumes"]
-    )
-    sets = dict(
-        s.split("=", 1) for s in container["environment"]["RAMMP_SET"].split(",")
-    )
-    file = Path(sets["planner.world_file"])
-    assert file.parent == Path("/planner_worlds")
-    assert sets["planner.world_file_in_planner"] == (
-        f"/config/robot/curobo/task_worlds/{file.name}"
-    )
-    selections = yaml.safe_load(
-        (DECEMBER / "profiles" / f"{profile}.yaml").read_text()
-    )["selections"]
-    planner = alt("planner", selections["planner"])["container"]
-    assert "./config/robots/current:/config/robot:ro" in planner["volumes"]
+    assert not [v for v in container["volumes"] if "task_worlds" in v]
+    sets = container["environment"].get("RAMMP_SET", "")
+    assert "planner.world_file" not in sets
 
 
 def test_every_robot_has_a_task_worlds_folder():

@@ -31,6 +31,11 @@
 # Inline blocks are not variable-interpolated (compose files are), so anything
 # that was `${VAR:-default}` in the dojo is spelled out below.
 machines: []
+# Every kitchen engine's per-run rosbag, in one place: each engine's `record_bag` below takes this
+# value. false: no engine writes a bag (microwave_place, microwave_grab and place_container then keep
+# no record of a run at all: their run.json is written with the bag). For one engine only, override
+# its `record_bag` in a profile or in the TUI (`p`, then `space`).
+x-record-bags: &record_bags true
 nodes:
   - name: scene_camera
     description: Orbbec Gemini 336L, scene view
@@ -2371,7 +2376,7 @@ nodes:
           # (~30 MB a minute more at 1; any "": not recorded). The wrist OAK publishes them only with
           # depth.i_left_rect_publish_topic and depth.i_right_rect_publish_topic true (docs/TESTING.md: its 100 Mbit/s link
           # needs them compressed). It names its left mono infra2: the camera_infos' projections say which is left.
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           scene_color_topic: /scene_camera/color/image_raw
           scene_camera_info_topic: /scene_camera/color/camera_info
@@ -2533,7 +2538,7 @@ nodes:
           # (~30 MB a minute more at 1; any "": not recorded). The wrist OAK publishes them only with
           # depth.i_left_rect_publish_topic and depth.i_right_rect_publish_topic true (docs/TESTING.md: its 100 Mbit/s link
           # needs them compressed). It names its left mono infra2: the camera_infos' projections say which is left.
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           scene_color_topic: /scene_camera/color/image_raw
           scene_camera_info_topic: /scene_camera/color/camera_info
@@ -2637,7 +2642,7 @@ nodes:
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-            - /tmp/fridge_hook_data:/fridge_data
+            - /home/snorlax/daily/data/fridge_hook:/fridge_data
             # Same robot config and chair layer files as the planner, for door-sweep preflight.
             - ./config/robots/current:/config/robot:ro
         # Defaults for every value a deployment may change per robot or from the sheppy
@@ -2785,7 +2790,7 @@ nodes:
           # wrist_infra*: the wrist camera's rectified stereo pair with its camera_infos, for running FoundationStereo on later
           # (~30 MB a minute more at 1; any "": not recorded). The wrist OAK publishes them only with
           # depth.i_left_rect_publish_topic and depth.i_right_rect_publish_topic true.
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           scene_color_topic: /scene_camera/color/image_raw
           scene_camera_info_topic: /scene_camera/color/camera_info
@@ -3171,7 +3176,7 @@ nodes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-            # Every run's folder (run.jsonl, console.log, bag/), kept on the host. /tmp on the Jetson: copy it off.
+            # Every run's folder (run.jsonl, console.log, bag/), kept on the host's disk, across reboots.
             - /home/snorlax/daily/data/button_press:/button_press_data
         params:
           # false: every action is a dry run (detect, plan, gate; nothing moves) and its result says so.
@@ -3199,7 +3204,7 @@ nodes:
           # The pre-press spot is computed (straight in, fingertips 2 cm out); this moves it off the button's detected
           # centre, x right / y up on the panel, mm: set it if a presses-0 run stops off centre (wrist camera mount).
           prepress_aim_mm: [0.0, 0.0]
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
           "arm.tool_z": 0.12
@@ -3564,7 +3569,7 @@ nodes:
           grasp_max_reach_m: 0.915
           # Every run's rosbag (in its run folder): both cameras' colour, depth and intrinsics bag_frame_hz times a
           # second, the detections and TF (~75 MB a minute at 0.5); no more frames past bag_max_mb.
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 0.5
           bag_max_mb: 300.0
           # The wrist camera's rectified stereo pair in the bag too (~15 MB a minute more at 0.5); "" = not recorded.
@@ -3704,7 +3709,7 @@ nodes:
             - /home/snorlax/daily/data/microwave_place:/config/microwave_place
         params:
           ui_bridge_node_name: ui_bridge_node
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
@@ -3888,7 +3893,7 @@ nodes:
         params:
           ui_bridge_node_name: ui_bridge_node
           "arm.service_call_s": 30.0
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           mock: true
@@ -3980,7 +3985,7 @@ nodes:
           microwave_panel_width_m: 0.127  # 5 inches, to the right of the cavity
           microwave_border_m: 0.0254  # 1 inch, above and below the cavity
           ui_bridge_node_name: ui_bridge_node
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
@@ -4174,7 +4179,7 @@ nodes:
           microwave_border_m: 0.0254  # 1 inch, above and below the cavity
           ui_bridge_node_name: ui_bridge_node
           "arm.service_call_s": 30.0
-          record_bag: true
+          record_bag: *record_bags
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           mock: true
@@ -4337,7 +4342,7 @@ nodes:
           # speed_scale of that motion's legs by the container; the way up and over goes at go_to_speed_scale.
           return_speed_scale: 0.3
           # A rosbag + run.json for every action run in <state_dir>/runs/ (place_container/bag.py).
-          record_bag: true
+          record_bag: *record_bags
           bag_state_hz: 25.0
           bag_frame_hz: 1.0
           # The scene camera's colour, camera_info and depth in the bag, for context.

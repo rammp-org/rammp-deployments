@@ -18,6 +18,9 @@
 #
 # Everything else matches gen_1_5_full.yaml; keep the two in step.
 #
+# No engine writes a rosbag of its runs here (record_bag false below, for every selected engine
+# that has it). 0_december_2026_demo_launch_dev.yaml is this profile with them on, for development.
+#
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
 #   sheppy up 0_december_2026_demo_launch --manifest december_2026/sheppy-manifest.yaml
@@ -110,3 +113,18 @@ overrides:
     # #260) refused every place_here on this chair, the spot out of reach straight
     # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
     carry_targets: level
+    record_bag: false
+  # No rosbags at the demo: record_bag false on every selected engine that has it (place_container's is
+  # above; tests/test_daily.py checks none is missed). microwave_place, microwave_grab and place_container
+  # then keep no record of a run at all (their run.json is written with the bag); the others still write
+  # their run logs. The dev profile sets all six true.
+  fridge:
+    record_bag: false
+  microwave:
+    record_bag: false
+  microwave_place:
+    record_bag: false
+  microwave_grab:
+    record_bag: false
+  button_press:
+    record_bag: false

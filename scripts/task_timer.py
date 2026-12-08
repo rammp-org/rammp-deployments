@@ -4,6 +4,7 @@
     python3 task_timer.py --out /task_times      # the manifest's task_timer node runs this
     python3 scripts/task_timer.py summary /home/snorlax/daily/data/task_times/2026-12-08
     python3 scripts/task_timer.py bag /home/snorlax/rammp_bags/force/<start> [--out <dir>]
+    python3 scripts/task_timer.py next-label /home/snorlax/daily/data/task_times
 
 It moves nothing and commands nothing: it only listens, to small messages (no camera topic).
 Every engine built on rammp-kitchen-capability-engines' CapabilityEngine publishes
@@ -22,8 +23,9 @@ A phase lasts from the progress message that first names it to the next one nami
 reports is not there. Time before the first one is "(start)".
 
 A folder per day in the --out directory, <out>/<YYYY-MM-DD>/ (the local date a run started),
-and under it a folder per session label when one is set: the text in <out>/label when the
-run ends. Nothing is written while <out>/recording says "off"; every start of the node sets
+and under it a folder per session label: the text in <out>/label when the run ends. Every
+start of the node is a new session, labelled --label or else dry_run_<n>, one past the
+day's highest (dry_run_1, dry_run_2, ...); an emptied label file puts runs in the day's folder. Nothing is written while <out>/recording says "off"; every start of the node sets
 it "on". The node makes both files, writable by anyone: scripts/task_timer.sh sets them
 (start, stop, label), and renames a recorded session.
 Three files there, a run appended to each as it ends:
@@ -69,6 +71,7 @@ PHASES_NAME = "task_phases.csv"
 TEXT_NAME = "task_times.txt"
 LABEL_NAME = "label"
 RECORDING_NAME = "recording"
+DEFAULT_LABEL = "dry_run_"
 
 STATUS_TOPIC = re.compile(r"^/([A-Za-z0-9_]+)/status$")
 GOAL_STATUS_SUFFIX = "/execute_action/_action/status"
@@ -311,6 +314,24 @@ def read_label(out_dir: Path) -> str:
 def read_label_text(text: str) -> str:
     label = re.sub(r"[^A-Za-z0-9_.-]", "", re.sub(r"\s+", "_", text.strip()))
     return label.strip("._")[:60]
+
+
+def next_label(out_dir: Path, day: str) -> str:
+    """The default label of a new session: dry_run_<n>, one past the day's highest recorded.
+
+    Only a session with a task in it has a folder, so a session that recorded nothing does
+    not use up its number.
+    """
+    taken = [
+        int(match.group(1))
+        for folder in (out_dir / day).glob(f"{DEFAULT_LABEL}*")
+        if folder.is_dir() and (match := re.fullmatch(rf"{DEFAULT_LABEL}(\d+)", folder.name))
+    ]
+    return f"{DEFAULT_LABEL}{max(taken, default=0) + 1}"
+
+
+def today() -> str:
+    return f"{datetime.now().astimezone():%Y-%m-%d}"
 
 
 def recording(out_dir: Path) -> bool:
@@ -595,15 +616,25 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[:1] == ["bag"]:
         return bag_command(argv[1:])
+    if argv[:1] == ["next-label"]:
+        parser = argparse.ArgumentParser(prog="task_timer.py next-label")
+        parser.add_argument("out", type=Path, help="the folder of days")
+        print(next_label(parser.parse_args(argv[1:]).out, today()))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--label", default="", help=f"this session's label (default: the next {DEFAULT_LABEL}<n>)"
+    )
     parser.add_argument(
         "--out", type=Path, required=True, help="directory for the day folders"
     )
     args, ros_args = parser.parse_known_args(argv)
     args.out.mkdir(parents=True, exist_ok=True)
     # Anyone on the host can set the label and stop the recording, whoever this runs as
-    # (scripts/task_timer.sh does both). Every start records: a stop does not outlive it.
-    (args.out / LABEL_NAME).touch()
+    # (scripts/task_timer.sh does both). Every start is a new session, recording: a stop and
+    # the last session's label do not outlive it.
+    label = read_label_text(args.label) or next_label(args.out, today())
+    (args.out / LABEL_NAME).write_text(f"{label}\n")
     (args.out / RECORDING_NAME).write_text("on\n")
     for control in (LABEL_NAME, RECORDING_NAME):
         (args.out / control).chmod(0o666)

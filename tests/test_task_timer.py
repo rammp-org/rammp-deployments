@@ -430,14 +430,28 @@ def test_the_host_script_runs_the_manifests_container_under_sheppys_name():
     assert SH.stat().st_mode & 0o111
 
 
-def test_the_host_script_cleans_a_label_as_the_timer_does(tmp_path):
+def test_the_default_label_is_the_days_next_dry_run(tmp_path):
+    day = tmp_path / "2026-12-08"
+    assert timer.next_label(tmp_path, "2026-12-08") == "dry_run_1"  # no day folder yet
+    for name in ("dry_run_1", "dry_run_3", "dry_run_x", "morning_run", "dry_run_10"):
+        (day / name).mkdir(parents=True)
+    (day / "dry_run_99").write_text("")  # a file, not a session
+    (tmp_path / "2026-12-07" / "dry_run_40").mkdir(parents=True)  # another day's
+    assert timer.next_label(tmp_path, "2026-12-08") == "dry_run_11"
+    assert timer.next_label(tmp_path, "2026-12-09") == "dry_run_1"
+
+
+def test_the_host_script_labels_sessions_as_the_timer_does(tmp_path):
     import subprocess
 
     fake = tmp_path / "bin"
     fake.mkdir()
+    # `ps` lists a container only while tmp_path/up exists; `logs` shows the timer started.
     (fake / "docker").write_text(
-        "#!/bin/sh\nexit 0\n"
-    )  # nothing running, nothing started
+        "#!/bin/sh\n"
+        f"case $1 in ps) [ ! -e {tmp_path}/up ] || echo abc ;;"
+        ' logs) echo "task times go to" ;; esac\n'
+    )
     (fake / "docker").chmod(0o755)
     data = tmp_path / "task_times"
     data.mkdir()
@@ -452,28 +466,34 @@ def test_the_host_script_cleans_a_label_as_the_timer_does(tmp_path):
     def run(*args):
         return subprocess.run([str(SH), *args], env=env, capture_output=True, text=True)
 
+    def label_after(*args):
+        assert run(*args).returncode == 0
+        return timer.read_label(data)
+
     for text in ("  Tuesday 8b ", "../../etc", "ok-1.2_z", "dry run 2"):
-        assert run("label", text).returncode == 0
-        assert timer.read_label(data) == timer.read_label_text(text)
+        assert label_after("label", text) == timer.read_label_text(text)
         assert (data / "label").read_text().strip() == timer.read_label_text(text)
-    assert run("label").returncode == 0 and timer.read_label(data) == ""
     assert run("stop").returncode == 0 and not timer.recording(data)
-    assert run("start", "dry run 3").returncode == 0
-    assert timer.recording(data) and timer.read_label(data) == "dry_run_3"
+
+    # The timer already up: `start` and a bare `label` begin the day's next dry_run_<n>.
+    (tmp_path / "up").write_text("")
+    assert label_after("start") == "dry_run_1" and timer.recording(data)
+    assert label_after("start") == "dry_run_1"  # nothing was recorded in it
+    (data / timer.today() / "dry_run_1").mkdir(parents=True)
+    assert label_after("start") == "dry_run_2"
+    (data / timer.today() / "dry_run_2").mkdir()
+    assert label_after("label") == "dry_run_3"
+    assert label_after("start", "dry run 7") == "dry_run_7"
     assert "recording stopped" not in run("status").stdout
+    # Not up: `start` runs the container, which names the session itself (a fake here).
+    (tmp_path / "up").unlink()
+    assert label_after("start") == "dry_run_7"
+
     assert run("rename", "nope", "x").returncode == 1
     assert run("bogus").returncode == 2
     for args in (("help",), ("--help",), ("-h",), ()):
         shown = run(*args)
         assert shown.returncode == 0 and shown.stdout.startswith("Usage: task_timer.sh")
-        for command in (
-            "start",
-            "stop",
-            "label",
-            "rename",
-            "status",
-            "summary",
-            "help",
-        ):
+        for command in ("start", "stop", "label", "rename", "status", "summary", "help"):
             assert f"\n  {command}" in shown.stdout
     assert "Unknown command 'bogus'" in run("bogus").stderr

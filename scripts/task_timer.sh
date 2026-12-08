@@ -33,9 +33,11 @@ Usage: $(basename "$0") <command>
 Records how long each robot task, and each phase inside it, takes.
 
 Commands:
-  start [label]                    Start recording. With a label, tasks go in that session's folder.
+  start [label]                    Start recording a new session. Without a label it is named
+                                   dry_run_1, dry_run_2, ... (the next number for today).
   stop                             Stop recording.
-  label [name]                     Change the label for tasks from now on. No name: no label.
+  label [name]                     Change the label for tasks from now on, without stopping.
+                                   No name: the next dry_run_<n>.
   rename <old> <new> [YYYY-MM-DD]  Rename a recorded session (today's unless a date is given).
                                    <old> "unlabelled" is the tasks recorded with no label.
   status                           Show whether it is recording, the label, and today's sessions.
@@ -70,7 +72,10 @@ as_container() { docker run --rm --network none -v "$data:/task_times" --entrypo
 
 case ${1:-} in
 start)
+    label=$(clean "${2:-}")
     if ! running; then
+        labelled=()
+        [ -z "$label" ] || labelled=(--label "$label")
         docker rm -f "$name" >/dev/null 2>&1 || true
         docker run -d --rm --name "$name" --label task_timer.started_by=script --network host --ipc host \
             -v "$root/december_2026/config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro" \
@@ -79,12 +84,17 @@ start)
             -v /etc/localtime:/etc/localtime:ro \
             -e CYCLONEDDS_URI=file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml \
             -e ROS_DOMAIN_ID=0 \
-            "$image" python3 -u /task_timer.py --out /task_times >/dev/null
-        # It makes the label and recording files, writable by this user, as it starts.
-        for _ in $(seq 50); do [ -w "$data/recording" ] && [ -w "$data/label" ] && break; sleep 0.2; done
+            "$image" python3 -u /task_timer.py --out /task_times ${labelled[@]+"${labelled[@]}"} >/dev/null
+        # As it starts it names the session (the label given, or the next dry_run_<n>) and makes
+        # the label and recording files writable by this user: wait until it has.
+        for _ in $(seq 75); do docker logs "$name" 2>&1 | grep -q "task times go to" && break; sleep 0.2; done
+        [ -w "$data/label" ] || { echo "the timer did not start: docker logs $name" >&2; exit 1; }
+    else
+        # Already up (sheppy's, or an earlier start): a new session from here on.
+        [ -n "$label" ] || label=$(python3 "$here/task_timer.py" next-label "$data")
+        set_label "$label" >/dev/null
     fi
     echo on >"$data/recording"
-    [ $# -lt 2 ] || set_label "$2"
     echo "recording to $data/$(today)/$(cat "$data/label")"
     ;;
 stop)
@@ -101,7 +111,9 @@ stop)
     ;;
 label)
     [ -w "$data/label" ] || { echo "no $data/label yet: run '$0 start' first" >&2; exit 1; }
-    set_label "${2:-}"
+    label=$(clean "${2:-}")
+    [ -n "$label" ] || label=$(python3 "$here/task_timer.py" next-label "$data")
+    set_label "$label"
     ;;
 rename)
     [ $# -ge 3 ] || { usage >&2; exit 2; }

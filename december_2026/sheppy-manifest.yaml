@@ -3431,6 +3431,10 @@ nodes:
           grasp_offset_m: [-0.008, 0.0, -0.021]
           # Set false to opt out of whole-route preflight for executing streamed grabs (engines #119, 18c5007).
           check_streamed_route: true
+          # The route a goal without a "route" param takes (the UI's tap sends none): streamed, planned or hybrid
+          # (cuRobo to the pre-grasp, a streamed push, a streamed raise; engines #140, ec1c25b). streamed is the
+          # node's default; a profile sets hybrid for the robot that should use it.
+          default_route: streamed
           # The approach's angle round the brim from the table's free space (odom3d's /perception/table_clear):
           # the angles in approach_sweep_deg (degrees round the brim from the point nearest the arm's base,
           # counter-clockwise from above; the farthest from 0 first) whose corridor on the table is clear go into

@@ -63,6 +63,11 @@ overrides:
     mount_tilt_deg: 30  # flatbot's arm leans 30 deg forward in its mount
   grab_container:
     use_orchestrator: false
+    # The hybrid route (engines #140) at the settings it was run with on gen_1_5, 2026-12-07/08: cuRobo to the
+    # pre-grasp, a straight streamed push and a 15 cm streamed raise, grasped -25 deg round the brim. The tupperware
+    # must be ~0.70 m or more from the arm mount (nearer, it refuses as too close).
+    default_route: hybrid
+    grasp_around_deg: -25.0
   microwave:
     use_orchestrator: false
   microwave_grab:

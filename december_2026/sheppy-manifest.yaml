@@ -697,7 +697,7 @@ nodes:
       # fragment uses `compose:` against the module's own deploy/compose.yaml,
       # which builds images locally; inline here, per this file's convention.
       #
-      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.2.0 with
+      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.3.0 with
       # RAMMP-CuRobo 2.1.0, no suffix; 2.2.0 sends PlanToPose.preferred_joints
       # and PlanToJoints.hold, which only cuRobo 2.1.0 plans, so move them
       # together) and `_nightly` (kinova-arm nightly
@@ -722,7 +722,7 @@ nodes:
         # launch, so a params file at startup is the only way it can be set.
         ros_node_name: kinova_gen3_node
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.2.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
           network_mode: host
           ipc: host
           # SYS_NICE permits sched_setscheduler; the ulimits are what let it
@@ -787,6 +787,7 @@ nodes:
         subscribes:
           - /arm/robot_description
           - /estop
+          - /reset
           - /setpoint/joint_position
           - /setpoint/joint_velocity
           - /setpoint/joint_torque
@@ -852,6 +853,7 @@ nodes:
         subscribes:
           - /arm/robot_description
           - /estop
+          - /reset
           - /setpoint/joint_position
           - /setpoint/joint_velocity
           - /setpoint/joint_torque
@@ -950,7 +952,7 @@ nodes:
         ros_node_name: arm_panel
         container:
           <<: *arm_panel_container
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.2.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
           environment:
@@ -982,7 +984,7 @@ nodes:
       - id: kinova_gen3_description
         kind: docker
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.2.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
           network_mode: host
           ipc: host
           # No RMW_IMPLEMENTATION here: the image is built FROM rammp-base.
@@ -1125,9 +1127,6 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - curobo_kernel_cache:/root/.cache
             - ./config/robots/current:/config/robot:ro
-            # The world files microwave_grab and microwave_place write (their worlds_dir) and hand to
-            # set_world by path: the same host directory at the same path as in their containers.
-            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
         params:
@@ -1160,7 +1159,6 @@ nodes:
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - curobo_kernel_cache:/root/.cache
             - ./config/robots/current:/config/robot:ro
-            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
         params:
@@ -1878,12 +1876,14 @@ nodes:
           - /tf_static
       # The same bridge at a fixed image, for a profile that pins its versions
       # (0_december_2026_demo_launch). rammp-UI-bridge has no release yet, so this is the image its
-      # CI built for main c4c6d01 (rammp-base 2.4.0-jp6, 2026-12-05; CI green).
+      # CI built for main 581538c (rammp-UI-bridge#27, 2026-12-07; CI green): a tap on the camera
+      # overlay away from every object reaches the engine's open question as `image_tapped`
+      # (#272: place_container's tap on the table). Before it (c4c6d01) the bridge dropped such taps.
       - id: ui_bridge_pinned
         kind: docker
         container:
           <<: *ui_bridge_container
-          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-c4c6d01d0065da9241a3d5dee63fa28e5fc726d1
+          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-581538ca969c696d7d4f9a16b3200735c864a634
         params: *ui_bridge_params
         publishes: *ui_bridge_publishes
         subscribes: *ui_bridge_subscribes
@@ -2312,10 +2312,6 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/fridge:/fridge_data
-            # The fridge's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
@@ -2365,16 +2361,6 @@ nodes:
           # go_to_start's pose, sent before an open: the arm's joints J1..J7 (deg). The web app's Fridge pose,
           # clear of the wheelchair and occupant layers; cuRobo plans the way there collision-free.
           start_joints_deg: [103.04, -30.7, -169.63, -123.05, 101.64, 110.04, 2.5]  # 11-12: the start of open run 20261112_194816 (it executed through)
-          # cuRobo plans every motion against the fridge: the node writes its collision world into
-          # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
-          # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
-          # that world's layers again (planner_base_layers, as the planner sees them: flatbot's floor; the
-          # chair's layers are the planner config's and stay in every world). planner_restore_world is put
-          # back when each action ends (resolved next to the planner's config).
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           # How each look measures the door's direction: handle_model (the printed handle's model fit to SAM 3's
           # mask on the depth, as the side grasp's estimator), handle (the bar and its plate), plane (a door-plane
           # fit over the whole image) or square (TESTING ONLY: the door taken as square to the arm).
@@ -2488,10 +2474,6 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/fridge:/fridge_data
-            # The fridge's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
         params:
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
@@ -2541,16 +2523,6 @@ nodes:
           # go_to_start's pose, sent before an open: the arm's joints J1..J7 (deg). The web app's Fridge pose,
           # clear of the wheelchair and occupant layers; cuRobo plans the way there collision-free.
           start_joints_deg: [103.04, -30.7, -169.63, -123.05, 101.64, 110.04, 2.5]  # 11-12: the start of open run 20261112_194816 (it executed through)
-          # cuRobo plans every motion against the fridge: the node writes its collision world into
-          # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
-          # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
-          # that world's layers again (planner_base_layers, as the planner sees them: flatbot's floor; the
-          # chair's layers are the planner config's and stay in every world). planner_restore_world is put
-          # back when each action ends (resolved next to the planner's config).
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           # How each look measures the door's direction: handle_model (the printed handle's model fit to SAM 3's
           # mask on the depth, as the side grasp's estimator), handle (the bar and its plate), plane (a door-plane
           # fit over the whole image) or square (TESTING ONLY: the door taken as square to the arm).
@@ -2641,15 +2613,14 @@ nodes:
           - /wrist_camera/infra2/camera_info
           - /perception/object_detections_3d
       # Experimental hook pull from capabilities/fridge_hook/rammp-alternative.yaml.
-      # The first dev image is published when the engine change merges.
+      # December defaults use the Gen 1.5 mount and the extended kitchenette handle.
       - id: fridge_hook
         tier: experimental
         kind: docker
         ros_node_name: fridge
         container:
-          # :dev is mutable and overwritten on every merge to dev. A demo profile needs
-          # a release tag or digest; `tier: demo-ready` is rejected without one.
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook:dev
+          # Gen 1.5 hook build with the grip check that skips a dropped gripper reading (engines 8b4a8a71, #144).
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:75afa5a94c8cefadee107ec2041f4d4df3149e06391a71179d5e4f7e327b95e6
           network_mode: host
           ipc: host
           # Runs the same node as the image's CMD, without the launch file. sheppy
@@ -2667,10 +2638,6 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /tmp/fridge_hook_data:/fridge_data
-            # The fridge's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
             # Same robot config and chair layer files as the planner, for door-sweep preflight.
             - ./config/robots/current:/config/robot:ro
         # Defaults for every value a deployment may change per robot or from the sheppy
@@ -2681,8 +2648,12 @@ nodes:
           mock: false
           open_profile: hook
           open_hook_fallback: false
-          open_speed: 0.6
-          open_grasp_offset_m: 0.02
+          open_speed: 0.5
+          # The arm driver's contact thresholds (N.m, joints 1..7) while an executed open holds the door: the
+          # driver's loose profile. On the engine's [16, 16, 12, 12, 7, 7, 4], joint 3 stopped an open at
+          # 12.09 as the jaws closed on the bar (12-08). The driver's default comes back afterwards.
+          open_contact_thresholds: [24.0, 24.0, 18.0, 18.0, 6.0, 6.0, 6.0]
+          open_grasp_offset_m: 0.1
           open_base_moves: false
           # An open with no goal options requests execution. allow_execute still gates it.
           open_execute: true
@@ -2693,7 +2664,7 @@ nodes:
           open_grasp_deeper_m: 0.02
           open_hook_lineup_m: 0.08
           open_hook_lags_deg: [65.0, 60.0, 55.0, 45.0]
-          open_hook_home_preset: ""
+          open_hook_home_preset: home
           # Before the hook's jaws open, hold the arm at its measured joints in position control: one 0.1 s
           # trajectory at the joints just measured (no streaming session), sent only when that reading is under
           # 0.1 s old and no joint is over 3 deg/s. A hold the driver accepts and then fails, or that ends over
@@ -2720,24 +2691,24 @@ nodes:
           base_tolerance: 0.01
           base_timeout_margin: 5.0
           base_profile: low
-          open_timing_enabled: false
-          stage_viz_enabled: false
+          open_timing_enabled: true
+          stage_viz_enabled: true
           motion_stop_details: false
           motion_camera_timeout_s: 0.0
           go_to_start_stepped: false
           open_early_empty_view_switch: false
-          open_preflight_s: 8.0
+          open_preflight_s: 72.0
           open_hook_preflight_s: 40.0
-          open_grip_check: "off"
-          open_door_angle_check: "off"
+          open_grip_check: report
+          open_door_angle_check: report
           open_push_first: [0.0]
           open_release_replan: search
           open_plan_during_pull: false
           open_release_reuse_m: 0.01
           open_push_point_deg: 2.0
           open_replan_while_releasing: false
-          sam3_timeout_s: 10.0
-          sam3_frame_keep_s: 3.0
+          sam3_timeout_s: 20.0
+          sam3_frame_keep_s: 8.0
           open_look_max_age_s: 0.0
           open_release_back_off_min_m: 0.0
           "arm.sender_id": fridge
@@ -2747,7 +2718,7 @@ nodes:
           open_step_through: false
           data_dir: /fridge_data
           # The arm's forward lean in its mount (deg): 0 (dojo) or 30 (flatbot, gen_1_5).
-          mount_tilt_deg: 0
+          mount_tilt_deg: 30
           # The open's grasp: auto (front then side for a default push-open), side (in along the door from the hinge side, one finger behind the bar, tilted
           # -40 to 40 deg) or front (fingers across the bar, straight in). Picks the placement advice.
           grasp: front
@@ -2767,23 +2738,23 @@ nodes:
           sam3_service: /perception/sam3/detect
           sam3_prompts: [handle, door handle, black handle]
           sam3_threshold: 0.3
-          # Fridge geometry (m). Verify the appliance dimensions before enabling execution.
-          handle_centre_to_face_m: 0.070
-          # The hinge is 0.049 m into the door from the handle point
-          # (handle_centre_to_face_m + pin_behind_face_m), 0.374 m along it. See constants.py.
-          pin_behind_face_m: -0.021
-          hinge_along_door_m: 0.374
+          # Measured ARCTIC CHEF geometry on Gen 1.5 (m).
+          handle_centre_to_face_m: 0.081
+          # The hinge is 0.100 m into the door from the handle point
+          # (handle_centre_to_face_m + pin_behind_face_m), 0.365 m along it.
+          pin_behind_face_m: 0.019
+          hinge_along_door_m: 0.365
           hinge_side: left
           door_width_m: 0.44958
           door_depth_m: 0.10668
           door_above_handle_m: 0.381
-          door_below_handle_m: 0.3937
+          door_below_handle_m: 0.425
           # Straight bar length between its mounts.
-          handle_length_m: 0.2032
+          handle_length_m: 0.3302
           body_depth_m: 0.35052  # 18 in overall (listing) less the 4.2 in door slab in front of it
           body_width_m: 0.4826
           body_height_m: 0.8382
-          support_height_m: 0.50
+          support_height_m: 0.4318
           support_floor_z_m: -0.502
           # Counters either side of the fridge, this wide each (m), floor to the fridge's top, fronts flush
           # to the closed door's front face: no plan passes behind that plane beside the fridge. 0 = none.
@@ -2794,23 +2765,13 @@ nodes:
           chair_keep_out_behind_m: 0.381
           chair_back_dir: [1.0, 0.0]
           # go_to_start pose, arm joints J1 through J7 in degrees.
-          start_joints_deg: [103.04, -30.7, -169.63, -123.05, 101.64, 110.04, 2.5]
+          start_joints_deg: [65.96, -49.42, -122.8, -130.55, 132.09, 104.52, 4.2]
           # go_to_start chooses the look pose from where the scene camera sees the handle: the wrist camera
           # look_standoff_m out from it and look_height_m above it, as a joint goal near start_joints_deg.
           # start_joints_deg when the scene look refuses. false: start_joints_deg always.
           look_from_scene: false
           look_standoff_m: 0.45
           look_height_m: 0.20
-          # cuRobo plans every motion against the fridge: the node writes its collision world into
-          # planner_world_dir (the volume above; the planner sees it at planner_world_dir_in_planner, "" = the
-          # same path) and loads it with set_world. A pushed world replaces the robot's world.yaml, so it lists
-          # that world's layers again (planner_base_layers, as the planner sees them: flatbot's floor; the
-          # chair's layers are the planner config's and stay in every world). planner_restore_world is put
-          # back when each action ends (resolved next to the planner's config).
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           planner_sweep_config: /config/robot/curobo/planner.yaml
           # planner_poll_s: how often a request to the planner polls for its answer, in seconds (0.002 on the
           # chair's replay); 0 = arm.poll_s, as before. Motions keep arm.poll_s.
@@ -2833,7 +2794,7 @@ nodes:
           wrist_infra1_info_topic: /wrist_camera/infra1/camera_info
           wrist_infra2_topic: /wrist_camera/infra2/image_rect_raw
           wrist_infra2_info_topic: /wrist_camera/infra2/camera_info
-          boxes_topic: /perception/object_detections_3d
+          boxes_topic: /perception/object_detections
           # arm.*: the shared arm interface settings.
           "arm.dt": 0.02
           "arm.joint_speed": 0.85
@@ -2875,9 +2836,9 @@ nodes:
           "arm.gripper_moved": 0.002
           "arm.gripper_judge_after_s": 0.5
           "arm.gripper_still_s": 0.3
-          "arm.plan_timeout_s": 30.0
+          "arm.plan_timeout_s": 60.0
           "arm.service_wait_s": 5.0
-          "arm.service_call_s": 10.0
+          "arm.service_call_s": 30.0
           "arm.stream_timeout_s": 0.1
           "arm.publisher_match_s": 1.0
           "arm.close_stream_wait_s": 1.0
@@ -2913,7 +2874,7 @@ nodes:
           - /wrist_camera/infra1/camera_info
           - /wrist_camera/infra2/image_rect_raw
           - /wrist_camera/infra2/camera_info
-          - /perception/object_detections_3d
+          - /perception/object_detections
       - id: fridge_mock
         kind: docker
         container:
@@ -3040,14 +3001,6 @@ nodes:
           # ends not_found without turning the wrist. A selection the scene camera does hold is tied to it
           # either way (docs/interface.md)
           wrist_alone: false
-          # the run's measured table handed to the planner while a way HOME is planned, and at no other time
-          # (docs/interface.md, "The planner's world"). `planner_worlds_as` is the folder the PLANNER's container
-          # mounts read-only for it, as that container names it, e.g. /box_opening for a planner volume
-          #   - <state_dir on the host>/planner_worlds:/box_opening:ro
-          # "" (the default): box opening sends the planner no world. `planner_worlds_dir` is the same folder as
-          # this node writes it; "" = planner_worlds under state_dir
-          planner_worlds_as: ""
-          planner_worlds_dir: ""
           # how the arm flies the free air before the press: "impedance" (the default: every leg in the driver's
           # joint impedance, one motion to under the button, as flown 2026-11-12) or "position" (the look and the
           # way in's free-air lines in position control and slower, about a second's stand while the springs come
@@ -3218,10 +3171,6 @@ nodes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-            # The microwave's collision world for the cuRobo planner, written here and loaded by the planner
-            # (set_world with its path): the planner container must mount the same host directory at the same
-            # path (planner_world_dir), read-only is enough. The fridge capability uses the same directory.
-            - /tmp/rammp_planner_worlds:/rammp_planner_worlds
             # Every run's folder (run.jsonl, console.log, bag/), kept on the host. /tmp on the Jetson: copy it off.
             - /home/snorlax/daily/data/button_press:/button_press_data
         params:
@@ -3252,16 +3201,6 @@ nodes:
           prepress_aim_mm: [0.0, 0.0]
           record_bag: true
           bag_frame_hz: 1.0
-          # cuRobo plans the long moves (staging, back to start, bail) against the microwave and its counter: the
-          # node writes them into planner_world_dir (the volume above; the planner sees it at
-          # planner_world_dir_in_planner, "" = the same path) and loads them with set_world. A pushed world
-          # replaces the robot's world.yaml, so it lists that world's layers again (planner_base_layers, as the
-          # planner sees them: flatbot's floor; the chair's layers are the planner config's and stay in every
-          # world). planner_restore_world is put back when each action ends.
-          planner_world_dir: /rammp_planner_worlds
-          planner_world_dir_in_planner: ""
-          planner_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
-          planner_restore_world: world.yaml
           # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
           "arm.tool_z": 0.12
           "arm.dt": 0.02
@@ -3427,8 +3366,15 @@ nodes:
           # The grasp target's nudge off the detected brim edge (m, arm frame): the wrist camera's calibration
           # error. gen_1_5 reads the brim ~2 cm high and ~1 cm far from grab's view (2026-12-02, engines #84).
           grasp_offset_m: [-0.008, 0.0, -0.021]
+          # Where round the brim to grasp: degrees from the point nearest the arm's base, counter-clockwise from
+          # above (the node's default, -45). The hybrid route was tested at -25 on gen_1_5 (profiles/daily.yaml).
+          grasp_around_deg: -45.0
           # Set false to opt out of whole-route preflight for executing streamed grabs (engines #119, 18c5007).
           check_streamed_route: true
+          # The route a goal without a "route" param takes (the UI's tap sends none): streamed, planned or hybrid
+          # (cuRobo to the pre-grasp, a streamed push, a streamed raise; engines #140, ec1c25b). streamed is the
+          # node's default; a profile sets hybrid for the robot that should use it.
+          default_route: streamed
           # The approach's angle round the brim from the table's free space (odom3d's /perception/table_clear):
           # the angles in approach_sweep_deg (degrees round the brim from the point nearest the arm's base,
           # counter-clockwise from above; the farthest from 0 first) whose corridor on the table is clear go into
@@ -3751,14 +3697,11 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
           # state_dir: the plans, the start position and the descent recordings, kept across restarts.
-          # worlds_dir: cuRobo's world files, written here and loaded by the planner by their path, so it is
-          # mounted at the SAME path here and in the planner's container.
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/microwave_place:/config/microwave_place
-            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds
         params:
           ui_bridge_node_name: ui_bridge_node
           record_bag: true
@@ -3814,22 +3757,18 @@ nodes:
           clear_min: 0.01
           # the hand's tilt vs the start, anywhere on the transit and the lines (deg)
           tilt_max_deg: 2.0
-          # cuRobo's world files go here; the planner's container must see this directory at the SAME path
-          worlds_dir: /home/snorlax/.ros/rammp_box_opening/worlds
           # the hand's peak speed (m/s; position control, min-jerk: about half of it on average) on the approach
           # (side shift + transit + line in, one motion) and the back-out
           insert_speed: 0.16
-          # cuRobo approach: world path resolved by the planner, plus fraction of planned speed.
-          take_approach_world: /config/robot/curobo/world.yaml
+          # cuRobo approach: fraction of planned speed.
           take_approach_speed_scale: 0.3
           take_exit_speed_scale: 0.3
           take_pullback_m: 0.05
           take_home_joints: [-2.9723690063395423, 0.4406113803695808, -0.4320526131268245, -2.4519407240189826, 2.8028915598374065, -0.9451441529603253, -1.413206432450548]
           # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
-          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # pose, untried for a take-out), grasp height and line-in length. An executing fridge take-out is
           # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
           fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
-          fridge_take_approach_world: /config/robot/curobo/world.yaml
           fridge_grasp_up: 0.035
           fridge_reach_in: 0.30
           fridge_accept_unmodeled_door: false
@@ -3953,16 +3892,14 @@ nodes:
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           mock: true
-          take_approach_world: /config/robot/curobo/world.yaml
           take_approach_speed_scale: 0.3
           take_exit_speed_scale: 0.3
           take_pullback_m: 0.05
           take_home_joints: [-2.9723690063395423, 0.4406113803695808, -0.4320526131268245, -2.4519407240189826, 2.8028915598374065, -0.9451441529603253, -1.413206432450548]
           # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
-          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # pose, untried for a take-out), grasp height and line-in length. An executing fridge take-out is
           # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
           fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
-          fridge_take_approach_world: /config/robot/curobo/world.yaml
           fridge_grasp_up: 0.035
           fridge_reach_in: 0.30
           fridge_accept_unmodeled_door: false
@@ -4022,19 +3959,16 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
           # state_dir: the plans, the start position and the descent recordings, kept across restarts.
-          # worlds_dir: cuRobo's world files, written here and loaded by the planner by their path, so it is
-          # mounted at the SAME path here and in the planner's container.
           volumes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-            # The active robot's config, as the planner mounts it: planner_config and microwave_base_layers
-            # name files in its curobo/.
+            # The active robot's config, as the planner mounts it: planner_config
+            # names a file in its curobo/.
             - ./config/robots/current:/config/robot:ro
             # The microwave node's data_dir on the host, read-only: door_geometry_file is its door.json.
             - /home/snorlax/daily/data/microwave:/microwave_data:ro
             - /home/snorlax/daily/data/microwave_grab:/config/microwave_grab
-            - /home/snorlax/.ros/rammp_box_opening/worlds:/home/snorlax/.ros/rammp_box_opening/worlds
         params:
           take_clear_min: 0.005  # 5 mm for local insertion, lift and withdrawal checks
           door_geometry_file: /microwave_data/door.json
@@ -4045,7 +3979,6 @@ nodes:
           microwave_wall_m: 0.02
           microwave_panel_width_m: 0.127  # 5 inches, to the right of the cavity
           microwave_border_m: 0.0254  # 1 inch, above and below the cavity
-          microwave_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
           ui_bridge_node_name: ui_bridge_node
           record_bag: true
           bag_frame_hz: 1.0
@@ -4100,23 +4033,19 @@ nodes:
           clear_min: 0.01
           # the hand's tilt vs the start, anywhere on the transit and the lines (deg)
           tilt_max_deg: 2.0
-          # cuRobo's world files go here; the planner's container must see this directory at the SAME path
-          worlds_dir: /home/snorlax/.ros/rammp_box_opening/worlds
           # the hand's peak speed (m/s; position control, min-jerk: about half of it on average) on the approach
           # (side shift + transit + line in, one motion) and the back-out
           insert_speed: 0.16
-          # cuRobo approach: world path resolved by the planner, plus fraction of planned speed.
-          take_approach_world: /config/robot/curobo/world.yaml
+          # cuRobo approach: fraction of planned speed.
           take_approach_speed_scale: 0.3
           take_exit_speed_scale: 0.3
           take_pullback_m: 0.05
           # Measured successful tupperware-detection pose, 2026-11-18.
           take_home_joints: [0.5830700922169674, -0.746675268515478, -1.6893474753519921, -2.0094160288537477, -1.0276813740962787, -1.7364811655886498, -3.0368779584762042]
           # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
-          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # pose, untried for a take-out), grasp height and line-in length. An executing fridge take-out is
           # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
           fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
-          fridge_take_approach_world: /config/robot/curobo/world.yaml
           fridge_grasp_up: 0.035
           fridge_reach_in: 0.30
           fridge_accept_unmodeled_door: false
@@ -4243,24 +4172,21 @@ nodes:
           microwave_wall_m: 0.02
           microwave_panel_width_m: 0.127  # 5 inches, to the right of the cavity
           microwave_border_m: 0.0254  # 1 inch, above and below the cavity
-          microwave_base_layers: [/config/robot/curobo/layer_mebot_floor.yaml]
           ui_bridge_node_name: ui_bridge_node
           "arm.service_call_s": 30.0
           record_bag: true
           bag_frame_hz: 1.0
           bag_state_hz: 25.0
           mock: true
-          take_approach_world: /config/robot/curobo/world.yaml
           take_approach_speed_scale: 0.3
           take_exit_speed_scale: 0.3
           take_pullback_m: 0.05
           # Measured successful tupperware-detection pose, 2026-11-18.
           take_home_joints: [0.5830700922169674, -0.746675268515478, -1.6893474753519921, -2.0094160288537477, -1.0276813740962787, -1.7364811655886498, -3.0368779584762042]
           # take_out with site fridge (direct goals, no UI button): its viewing pose (rad; default the fridge capability's start
-          # pose, untried for a take-out), approach world, grasp height and line-in length. An executing fridge take-out is
+          # pose, untried for a take-out), grasp height and line-in length. An executing fridge take-out is
           # refused unless fridge_accept_unmodeled_door: its world has no fridge, shelves or open door
           fridge_take_home_joints: [1.7983872612549572, -0.5358160803622591, -2.9606020101579813, -2.1476276445790226, 1.7739526517270365, 1.9205603088945604, 0.04363323129985824]
-          fridge_take_approach_world: /config/robot/curobo/world.yaml
           fridge_grasp_up: 0.035
           fridge_reach_in: 0.30
           fridge_accept_unmodeled_door: false

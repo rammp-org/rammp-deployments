@@ -54,6 +54,8 @@ selections:
   orchestrator: orchestrator_pinned
   # The fridge hook is pinned by digest. The other engines use development images.
   box_opening: box_opening_dev
+  # The tupperware grab (engines #140's hybrid route; its settings under overrides).
+  grab_container: grab_container_dev
   fridge: fridge_hook
   feeding: rammp_feeding_latest
   drinking: rammp_drinking_latest
@@ -84,3 +86,7 @@ overrides:
     speed_scale: 0.5
     mission_frames: true
     video: true
+  grab_container:
+    # As in gen_1_5_full.yaml (the reasons are there).
+    default_route: hybrid
+    grasp_around_deg: -25.0

@@ -3429,6 +3429,9 @@ nodes:
           # The grasp target's nudge off the detected brim edge (m, arm frame): the wrist camera's calibration
           # error. gen_1_5 reads the brim ~2 cm high and ~1 cm far from grab's view (2026-12-02, engines #84).
           grasp_offset_m: [-0.008, 0.0, -0.021]
+          # Where round the brim to grasp: degrees from the point nearest the arm's base, counter-clockwise from
+          # above (the node's default, -45). The hybrid route was tested at -25 on gen_1_5 (profiles/daily.yaml).
+          grasp_around_deg: -45.0
           # Set false to opt out of whole-route preflight for executing streamed grabs (engines #119, 18c5007).
           check_streamed_route: true
           # The route a goal without a "route" param takes (the UI's tap sends none): streamed, planned or hybrid

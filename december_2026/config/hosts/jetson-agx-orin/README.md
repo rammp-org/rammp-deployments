@@ -150,3 +150,44 @@ december_2026/config/hosts/jetson-agx-orin/headless_ui.sh check           # any 
 The screen is rotated left (`RAMMP_ROTATE=left` in the manifest). The touchscreen (`ILITEK ILITEK-TP`) already reports
 in that orientation, so it needs no mapping: mapped to the rotated output with `xinput map-to-output`, touches land 90
 degrees off (snorlax, 2026-12-01).
+
+## Launching at boot
+
+`boot_launch.sh` has this host bring a profile up by itself when it powers on. A systemd unit, `rammp-boot-launch`,
+runs `sheppy up <profile> --manifest december_2026/sheppy-manifest.yaml` once docker and the network are up, and
+`sheppy down` at shutdown:
+
+```bash
+sudo december_2026/config/hosts/jetson-agx-orin/boot_launch.sh install 0_december_2026_demo_launch   # takes effect at the next boot
+december_2026/config/hosts/jetson-agx-orin/boot_launch.sh check   # any time: ok/FAIL per piece, and how the last launch went
+```
+
+**This starts the arm driver with nobody at a keyboard.** A deployment is otherwise brought up with a human on the
+e-stop (CONTRIBUTING.md, "On hardware"). On a host with this installed, switching the robot on is bringing the stack
+up, so whoever switches it on is the one on the e-stop.
+
+- `install` starts nothing: the first launch is the next boot. `sudo systemctl start rammp-boot-launch` launches now,
+  taking down whatever is up first. Run `install` again to change the profile, and after a pull that touches the
+  script (`check` says when the installed unit is stale).
+- The unit runs sheppy as the user that owns the checkout (snorlax), so `sheppy status`, `logs`, `down` and `up` from
+  their shell work on the stack as they do on one started by hand. `sudo systemctl restart rammp-boot-launch` is
+  `sheppy down`, then the launch again.
+- The unit succeeds only if every node of the profile is running when `sheppy up` returns. If one isn't, the unit is
+  `failed` and `check` says so; the nodes that did start stay up. `journalctl -u rammp-boot-launch -b` has `up`'s
+  output and `sheppy status` has the nodes now.
+- It runs `sheppy down` before `up`. After a power cut sheppyd's state file still lists the last stack; while docker
+  is slow to answer, `up` takes those containers for running, starts none of them and exits 0, and they show
+  `crashed` seconds later. Reproduced on a workstation with docker slowed by 2 s (sheppy `dev` 63defae, 2026-12-08),
+  not on the robot. It's a sheppy bug; drop the line once sheppy checks a container before adopting it.
+- There is no retry. sheppy starts every node once, all together, so a node whose hardware isn't answering yet when
+  the host finishes booting stays `crashed` until someone runs `sheppy up` again.
+- `undo` removes the unit. A stack that is up stays up.
+
+Not run on a robot yet (2026-12-08). To check on the first boot with it:
+
+- Whether the arm and the cameras answer by the time the unit runs. If they don't, the unit needs a retry.
+- Whether the UI comes up. Nodes started this way inherit systemd's environment (the default `PATH`, no
+  `XDG_RUNTIME_DIR`, nothing from a login shell), not an SSH session's. The containers carry their own; the UI
+  (`rammp_ui_bare_x`) is a host process and doesn't.
+- Whether the sensor network (`eno1`, addressed by the MIB) has its address before the launch. The unit waits for
+  `network-online.target`; whether that waits for the MIB's DHCP lease hasn't been checked.

@@ -142,6 +142,19 @@ The profile is `december_2026/profiles/<profile>.yaml`; each one's header says w
 what to run first. Open the TUI with `sheppy` in `december_2026/` to change selections or parameters
 for one run.
 
+### 7. Launch it at boot (optional)
+
+To have the host bring a profile up by itself every time it powers on:
+
+```bash
+sudo december_2026/config/hosts/jetson-agx-orin/boot_launch.sh install <profile>
+```
+
+It takes effect at the next boot. That starts the arm driver with nobody at a keyboard, so whoever
+switches the robot on is the one on the e-stop. What the unit does, how to see whether a launch
+worked and what hasn't been tried on a robot yet:
+[Launching at boot](december_2026/config/hosts/jetson-agx-orin/README.md#launching-at-boot).
+
 ## Updating a robot
 
 ```bash

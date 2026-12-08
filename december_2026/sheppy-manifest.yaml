@@ -2681,6 +2681,10 @@ nodes:
           open_profile: hook
           open_hook_fallback: false
           open_speed: 0.5
+          # The arm driver's contact thresholds (N.m, joints 1..7) while an executed open holds the door: the
+          # driver's loose profile. On the engine's [16, 16, 12, 12, 7, 7, 4], joint 3 stopped an open at
+          # 12.09 as the jaws closed on the bar (12-08). The driver's default comes back afterwards.
+          open_contact_thresholds: [24.0, 24.0, 18.0, 18.0, 6.0, 6.0, 6.0]
           open_grasp_offset_m: 0.1
           open_base_moves: false
           # An open with no goal options requests execution. allow_execute still gates it.

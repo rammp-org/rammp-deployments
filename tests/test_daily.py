@@ -264,3 +264,38 @@ def test_daily_runs_the_eating_engines_standalone():
     for name, alt_id in EATING.items():
         assert profile["selections"][name] == alt_id
         assert profile["overrides"][name]["use_orchestrator"] is False
+
+
+def _engine_alternatives() -> list[dict]:
+    return [
+        a
+        for n in _manifest()["nodes"]
+        if n["name"] in ENGINES
+        for a in n["alternatives"]
+    ]
+
+
+def test_no_engine_keeps_its_runs_in_tmp():
+    # /tmp is cleared at every boot: the rosbags, run logs and saved door went with it.
+    in_tmp = [
+        (a["id"], v)
+        for a in _engine_alternatives()
+        for v in a["container"]["volumes"]
+        for key in ("data_dir", "state_dir", "log_dir")
+        if v.startswith("/tmp/") and v.endswith(f":{a.get('params', {}).get(key)}")
+    ]
+    assert not in_tmp
+
+
+def test_record_bags_switch_reaches_every_engine_that_records():
+    text = (DECEMBER / "sheppy-manifest.yaml").read_text()
+    assert text.count("&record_bags true") == 1
+    off = yaml.safe_load(text.replace("&record_bags true", "&record_bags false"))
+    values = {
+        a["id"]: a["params"]["record_bag"]
+        for n in off["nodes"]
+        for a in n["alternatives"]
+        if "record_bag" in a.get("params", {})
+    }
+    assert len(values) == 10
+    assert not any(values.values())

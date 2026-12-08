@@ -1,0 +1,129 @@
+# 0_december_2026_demo_launch.yaml for development: the same nodes and settings, with every
+# engine's rosbag on (record_bag true below). Nothing else may differ: tests/test_daily.py
+# compares the two, so change both together. The rest of this header is that profile's.
+#
+# The December 2026 demo launch (snorlax, gen_1_5): profiles/gen_1_5_full.yaml with
+# every node except the capability engines pinned to a fixed version, so the
+# demo comes up the same way every time. The "0_" keeps it first in sheppy's
+# (alphabetical) profile list.
+#
+# Pinned: the arm, its description and the arm control panel on the
+# kinova-gen3-ros2 2.2.0 release, the planner on RAMMP-CuRobo 2.1.0 (they move
+# together: see the manifest's `arm` node), the UI bridge and the orchestrator
+# on the CI images of one commit (neither has cut a release yet), and the
+# cameras, foxglove, static_tf and perception on the images the manifest already
+# pins.
+# Not pinned yet: the engines (the kitchen engines' :dev; feeding and drinking
+# :latest; fridge_peering_mode a build made on the robot), as in gen_1_5_full.
+# The UI runs whichever build scripts/install_ui.sh last installed, as in
+# gen_1_5_full.
+# The release planner does not publish /rammp_curobo/collision_model, so the arm
+# control panel shows no collision overlay here (gen_1_5_full's nightly does).
+#
+# Everything else matches gen_1_5_full.yaml; keep the two in step.
+#
+#   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
+#   scripts/install_ui.sh                                             # once per host, for unreal_ui
+#   sheppy up 0_december_2026_demo_launch_dev --manifest december_2026/sheppy-manifest.yaml
+#
+# Attended only: this starts a driver that can move the arm (CONTRIBUTING.md).
+# The orchestrator moves nothing itself, but on start and after every action it
+# publishes /reset (the planner clears its world) and a DISABLE on
+# /base/drive_command (the chair drops to IDLE).
+# The arm control panel (http://snorlax:8090) moves nothing until someone uses
+# the page; its first command takes control of the arm from whoever has it.
+# Before bringing it up, stop anything that would run a second copy: the
+# kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
+# orchestrator_node.
+# Every kitchen engine comes up ARMED (allow_execute) for the touchscreen, but
+# fridge_peering_mode, which is dry until flipped in the TUI (`p`).
+# The hook fridge's open and microwave_place's place load the arm past the
+# driver's stock contact thresholds (#275): expect the arm to stop there until
+# the engines raise them for their contact.
+description: December 2026 demo launch, development (rosbags on) — gen_1_5_full with every node but the engines pinned to a release
+selections:
+  scene_camera: oak_d_pro_w_docker
+  # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
+  # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
+  wrist_camera: oak_d_pro_puck_docker
+  foxglove: foxglove_bridge_docker
+  # One release for all three; see the manifest's `arm` node.
+  arm: kinova_gen3_driver
+  arm_state_publisher: kinova_gen3_description
+  planner: curobo_planner
+  static_tf: static_tf_docker
+  # odom3d tracks rfdetr_tracking's detections; the two run together.
+  scene_segmenter: rfdetr_tracking
+  object_tracker: odom3d
+  # Detects and tracks only for clients that ask, through /perception/sam3 services.
+  sam3: sam3_docker
+  # The UI stack. The UI without the desktop (manifest: rammp_ui_bare_x).
+  unreal_ui: rammp_ui_bare_x
+  ui_bridge: ui_bridge_pinned
+  orchestrator: orchestrator_pinned
+  # The fridge hook is pinned by digest. The other engines use development images.
+  box_opening: box_opening_dev
+  # The tupperware grab (engines #140's hybrid route; its settings under overrides).
+  grab_container: grab_container_dev
+  fridge: fridge_hook
+  feeding: rammp_feeding_latest
+  drinking: rammp_drinking_latest
+  microwave: microwave_dev
+  # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
+  # the tap has two engines answering (#241).
+  microwave_place: microwave_place_dev
+  microwave_grab: microwave_grab_dev
+  button_press: button_press_dev
+  place_container: place_container_dev
+  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
+  # (allow_execute false), unlike the others.
+  fridge_peering_mode: fridge_peering_mode_local
+  # The arm control panel's web page, on :8090.
+  arm_control_panel: kinova_gen3_panel
+  # The six GMSL fisheyes (see gen_1_5_full.yaml).
+  fisheye_front_left: tevs_gmsl_docker
+  fisheye_front_right: tevs_gmsl_docker
+  fisheye_side_left: tevs_gmsl_docker
+  fisheye_side_right: tevs_gmsl_docker
+  fisheye_rear_left: tevs_gmsl_docker
+  fisheye_rear_right: tevs_gmsl_docker
+overrides:
+  planner:
+    # gen_1_5's own planner config, as in gen_1_5.yaml. `world` must be "": a
+    # non-empty one replaces the start-up world the config names.
+    config: /config/robot/curobo/planner.yaml
+    world: ""
+  object_tracker:
+    depth_topic: /scene_camera/depth/image_rect_raw
+    depth_slop_s: 0.005
+  box_opening:
+    # As in gen_1_5_full.yaml (the reasons are there).
+    allow_execute: true
+    line_up: true
+    wrist_first: false
+    line_up_far_m: 0.8
+    speed_scale: 0.5
+    mission_frames: true
+    video: true
+  grab_container:
+    # As in gen_1_5_full.yaml (the reasons are there).
+    default_route: hybrid
+    grasp_around_deg: -25.0
+  place_container:
+    # The hand's heading is free while carrying: `joints` (the manifest's value until
+    # #260) refused every place_here on this chair, the spot out of reach straight
+    # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
+    carry_targets: level
+    record_bag: true
+  # A rosbag of every run, in /home/snorlax/daily/data/<engine>/ (place_container's is above). The demo
+  # profile sets all six false.
+  fridge:
+    record_bag: true
+  microwave:
+    record_bag: true
+  microwave_place:
+    record_bag: true
+  microwave_grab:
+    record_bag: true
+  button_press:
+    record_bag: true

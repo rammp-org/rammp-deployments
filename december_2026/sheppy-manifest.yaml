@@ -1878,12 +1878,14 @@ nodes:
           - /tf_static
       # The same bridge at a fixed image, for a profile that pins its versions
       # (0_december_2026_demo_launch). rammp-UI-bridge has no release yet, so this is the image its
-      # CI built for main c4c6d01 (rammp-base 2.4.0-jp6, 2026-12-05; CI green).
+      # CI built for main 581538c (rammp-UI-bridge#27, 2026-12-07; CI green): a tap on the camera
+      # overlay away from every object reaches the engine's open question as `image_tapped`
+      # (#272: place_container's tap on the table). Before it (c4c6d01) the bridge dropped such taps.
       - id: ui_bridge_pinned
         kind: docker
         container:
           <<: *ui_bridge_container
-          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-c4c6d01d0065da9241a3d5dee63fa28e5fc726d1
+          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-581538ca969c696d7d4f9a16b3200735c864a634
         params: *ui_bridge_params
         publishes: *ui_bridge_publishes
         subscribes: *ui_bridge_subscribes

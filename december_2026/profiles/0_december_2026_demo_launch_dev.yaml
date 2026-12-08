@@ -20,7 +20,8 @@
 # The release planner does not publish /rammp_curobo/collision_model, so the arm
 # control panel shows no collision overlay here (gen_1_5_full's nightly does).
 #
-# Everything else matches gen_1_5_full.yaml; keep the two in step.
+# Everything else matches gen_1_5_full.yaml but task_timer (here only: it times each task the
+# demo runs); keep the two in step.
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
@@ -80,6 +81,10 @@ selections:
   fridge_peering_mode: fridge_peering_mode_local
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel
+  # How long each task and each of its phases took: a folder per day,
+  # /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/task_times.txt
+  # (the manifest's task_timer node says what else it writes and how to summarise it).
+  task_timer: task_timer_docker
   # The six GMSL fisheyes (see gen_1_5_full.yaml).
   fisheye_front_left: tevs_gmsl_docker
   fisheye_front_right: tevs_gmsl_docker

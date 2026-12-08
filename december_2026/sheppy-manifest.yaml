@@ -4491,7 +4491,8 @@ nodes:
       # e-stop (teleop has no deadman). Send a goal as the fridge node shows, to
       # /fridge_peering_mode/execute_action with engine_id fridge_peering_mode, action_id peer or take_out.
       #
-      # In no profile: not yet run on an arm.
+      # In gen_1_5_full and 0_december_2026_demo_launch, dry at launch (allow_execute false): not yet
+      # run on an arm.
       - id: fridge_peering_mode_local
         kind: docker
         ros_node_name: fridge_peering_mode

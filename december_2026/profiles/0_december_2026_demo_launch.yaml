@@ -9,9 +9,10 @@
 # on the CI images of one commit (neither has cut a release yet), and the
 # cameras, foxglove, static_tf and perception on the images the manifest already
 # pins.
-# Not pinned yet: the engines (box_opening :dev; feeding and drinking :latest),
-# pulled at every start, as in gen_1_5_full. The UI runs whichever build
-# scripts/install_ui.sh last installed, as in gen_1_5_full.
+# Not pinned yet: the engines (the kitchen engines' :dev; feeding and drinking
+# :latest; fridge_peering_mode a build made on the robot), as in gen_1_5_full.
+# The UI runs whichever build scripts/install_ui.sh last installed, as in
+# gen_1_5_full.
 # The release planner does not publish /rammp_curobo/collision_model, so the arm
 # control panel shows no collision overlay here (gen_1_5_full's nightly does).
 #
@@ -30,7 +31,11 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# The fridge hook and box opening are armed for attended touchscreen use.
+# Every kitchen engine comes up ARMED (allow_execute) for the touchscreen, but
+# fridge_peering_mode, which is dry until flipped in the TUI (`p`).
+# The hook fridge's open and microwave_place's place load the arm past the
+# driver's stock contact thresholds (#275): expect the arm to stop there until
+# the engines raise them for their contact.
 description: December 2026 demo launch — gen_1_5_full with every node but the engines pinned to a release
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -59,6 +64,16 @@ selections:
   fridge: fridge_hook
   feeding: rammp_feeding_latest
   drinking: rammp_drinking_latest
+  microwave: microwave_dev
+  # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
+  # the tap has two engines answering (#241).
+  microwave_place: microwave_place_dev
+  microwave_grab: microwave_grab_dev
+  button_press: button_press_dev
+  place_container: place_container_dev
+  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
+  # (allow_execute false), unlike the others.
+  fridge_peering_mode: fridge_peering_mode_local
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel
   # The six GMSL fisheyes (see gen_1_5_full.yaml).
@@ -90,3 +105,8 @@ overrides:
     # As in gen_1_5_full.yaml (the reasons are there).
     default_route: hybrid
     grasp_around_deg: -25.0
+  place_container:
+    # The hand's heading is free while carrying: `joints` (the manifest's value until
+    # #260) refused every place_here on this chair, the spot out of reach straight
+    # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
+    carry_targets: level

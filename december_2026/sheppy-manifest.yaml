@@ -697,7 +697,7 @@ nodes:
       # fragment uses `compose:` against the module's own deploy/compose.yaml,
       # which builds images locally; inline here, per this file's convention.
       #
-      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.2.0 with
+      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.3.0 with
       # RAMMP-CuRobo 2.1.0, no suffix; 2.2.0 sends PlanToPose.preferred_joints
       # and PlanToJoints.hold, which only cuRobo 2.1.0 plans, so move them
       # together) and `_nightly` (kinova-arm nightly
@@ -722,7 +722,7 @@ nodes:
         # launch, so a params file at startup is the only way it can be set.
         ros_node_name: kinova_gen3_node
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.2.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
           network_mode: host
           ipc: host
           # SYS_NICE permits sched_setscheduler; the ulimits are what let it
@@ -787,6 +787,7 @@ nodes:
         subscribes:
           - /arm/robot_description
           - /estop
+          - /reset
           - /setpoint/joint_position
           - /setpoint/joint_velocity
           - /setpoint/joint_torque
@@ -852,6 +853,7 @@ nodes:
         subscribes:
           - /arm/robot_description
           - /estop
+          - /reset
           - /setpoint/joint_position
           - /setpoint/joint_velocity
           - /setpoint/joint_torque
@@ -950,7 +952,7 @@ nodes:
         ros_node_name: arm_panel
         container:
           <<: *arm_panel_container
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.2.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
           environment:
@@ -982,7 +984,7 @@ nodes:
       - id: kinova_gen3_description
         kind: docker
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.2.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
           network_mode: host
           ipc: host
           # No RMW_IMPLEMENTATION here: the image is built FROM rammp-base.

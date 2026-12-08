@@ -17,6 +17,9 @@
 #
 # Everything else matches gen_1_5_full.yaml; keep the two in step.
 #
+# No engine writes a rosbag of its runs here (record_bag false below, for every selected engine
+# that has it). 0_december_2026_demo_launch_dev.yaml is this profile with them on, for development.
+#
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
 #   sheppy up 0_december_2026_demo_launch --manifest december_2026/sheppy-manifest.yaml
@@ -84,3 +87,6 @@ overrides:
     speed_scale: 0.5
     mission_frames: true
     video: true
+  fridge:
+    # No rosbags at the demo; the run logs and door.json are still kept. The dev profile sets true.
+    record_bag: false

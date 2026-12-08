@@ -299,3 +299,37 @@ def test_record_bags_switch_reaches_every_engine_that_records():
     }
     assert len(values) == 10
     assert not any(values.values())
+
+
+DEMO, DEMO_DEV = "0_december_2026_demo_launch", "0_december_2026_demo_launch_dev"
+
+
+def _profile(name: str) -> dict:
+    return yaml.safe_load((DECEMBER / "profiles" / f"{name}.yaml").read_text())
+
+
+def test_demo_launch_records_no_bags_and_its_dev_profile_records_them():
+    demo, dev = _profile(DEMO), _profile(DEMO_DEV)
+    recording = [
+        n
+        for n, a in demo["selections"].items()
+        if "record_bag" in alt(n, a).get("params", {})
+    ]
+    assert recording
+    for name in recording:
+        assert demo["overrides"][name]["record_bag"] is False
+        assert dev["overrides"][name]["record_bag"] is True
+
+
+def test_demo_launch_dev_differs_only_in_record_bag():
+    def rest(profile: dict) -> dict:
+        overrides = {
+            node: {k: v for k, v in params.items() if k != "record_bag"}
+            for node, params in profile["overrides"].items()
+        }
+        return {
+            "selections": profile["selections"],
+            "overrides": {n: p for n, p in overrides.items() if p},
+        }
+
+    assert rest(_profile(DEMO)) == rest(_profile(DEMO_DEV))

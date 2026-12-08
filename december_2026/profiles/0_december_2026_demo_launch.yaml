@@ -30,7 +30,7 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# box_opening is ARMED (allow_execute) for the touchscreen (its overrides below).
+# The fridge hook and box opening are armed for attended touchscreen use.
 description: December 2026 demo launch — gen_1_5_full with every node but the engines pinned to a release
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -52,8 +52,9 @@ selections:
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge_pinned
   orchestrator: orchestrator_pinned
-  # Engines: not pinned yet.
+  # The fridge hook is pinned by digest. The other engines use development images.
   box_opening: box_opening_dev
+  fridge: fridge_hook
   feeding: rammp_feeding_latest
   drinking: rammp_drinking_latest
   # The arm control panel's web page, on :8090.

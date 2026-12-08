@@ -2649,8 +2649,8 @@ nodes:
         kind: docker
         ros_node_name: fridge
         container:
-          # Gen 1.5 hook build with task contact thresholds (engines a5466def).
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:0000ecf6771206dd0641eed3989c1f97eca55514608096852a4475ef10c17352
+          # Gen 1.5 hook build with the grip check that skips a dropped gripper reading (engines 8b4a8a71, #144).
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:75afa5a94c8cefadee107ec2041f4d4df3149e06391a71179d5e4f7e327b95e6
           network_mode: host
           ipc: host
           # Runs the same node as the image's CMD, without the launch file. sheppy

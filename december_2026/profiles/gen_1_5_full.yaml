@@ -54,6 +54,11 @@ selections:
   # The eating engines on their dev builds (`:latest`) until they cut fixed releases.
   feeding: rammp_feeding_latest
   drinking: rammp_drinking_latest
+  # The container engines, from the UI (they take goals through the orchestrator: here only, like box_opening).
+  # grab_container takes the container from the table, place_container puts it down where the user taps
+  # (engines #141); both from engines dev, armed (allow_execute in the manifest).
+  grab_container: grab_container_dev
+  place_container: place_container_dev
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel_nightly
   # The six GMSL fisheyes, 1280x800 JPEG at 30 fps each on /<name>/image_raw/compressed.
@@ -94,3 +99,10 @@ overrides:
     speed_scale: 0.5
     mission_frames: true
     video: true
+  grab_container:
+    # The approach's angle from odom3d's /perception/table_clear (this profile runs odom3d; without it every
+    # grab refuses): only the headings whose corridor on the table is free all along, tried on the arm's side,
+    # -90 first toward 0 (the farthest from 0 first, away from the wrist's singularity near 0). The arm sits on
+    # the chair's left, so that is where it reaches the container from most easily.
+    approach_free_space: true
+    approach_sweep_deg: [-90.0, 0.0]

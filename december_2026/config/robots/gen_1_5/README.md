@@ -35,7 +35,9 @@ copies: a link out of this directory does not resolve inside them.
   covers the base. `robot.yaml` and `arm_kinematics.json` equal flatbot's: the same arm,
   mount and puck.
 
-- `transforms/`: `cameras.yaml` is calibrated on this chair (2026-11-18), both cameras.
+- `transforms/`: `cameras.yaml` is calibrated on this chair (2026-11-18), both cameras. The scene
+  camera's mount was re-fitted to the wrist camera on 2026-12-09 (still wrist views of vertical
+  structure, through the arm), which takes back 2026-12-08's 4.7° yaw on `arm_mount -> scene_camera`.
   `world.yaml`'s `base_link -> arm_mount` is fitted to the scene camera's depth against the
   wheel odometry (2026-12-08), not measured; the fisheyes placed through the arm move with it.
 
@@ -43,6 +45,8 @@ copies: a link out of this directory does not resolve inside them.
 
 - The cushion and the footrests are not in the planner's chair.
 - `base_link -> arm_mount`: separate it from `arm_mount -> scene_camera` (a bag with the arm in the
-  scene camera's view), or measure it on the chair.
+  scene camera's view), or measure it on the chair. With the scene camera fitted to the arm
+  (2026-12-09), keeping 2026-12-08's odometry fit of the scene camera in `base_link` would turn
+  `base_link -> arm_mount` about 8.4° in yaw; not done.
 - A rest pose clear of the chair: flatbot's puts the arm's upper arm 100 mm into the
   arm-side armrest, so the planner refuses plans that start there.

@@ -15,6 +15,12 @@ mounts:
   ros__parameters:
     transforms: [scene_camera, wrist_camera, fisheye_front_left, fisheye_front_right, fisheye_side_left,
                  fisheye_side_right, fisheye_rear_left, fisheye_rear_right]
+    # Fitted to the wrist camera 2026-12-09: the scene camera's depth onto 24 still wrist views of vertical
+    # structure (10 captured for it, 14 from fridge hook runs), each paired with the scene frame of the same
+    # instant and placed through the arm's TF and the wrist mount below (point-to-plane ICP). Median
+    # wrist-to-scene gap 53.6 -> 23.4 mm. Undoes 2026-12-08's 4.7 deg yaw on this transform (yaw 27.6 ->
+    # 19.2 deg), 16 mm lower, 0.9 deg less pitch. world.yaml's base_link -> arm_mount is not changed. Was
+    # (#300): xyz [0.1946, -0.6378, 0.3914], quat_xyzw [0.0190, 0.0620, 0.2365, 0.9695].
     # Turned 4.7 deg about arm_mount's z (yaw) 2026-12-08, with world.yaml's arm_mount fit (the scene
     # camera's depth against the wheel odometry, the 2026-12-05_113842 bag); xyz kept. Was (#226):
     # quat_xyzw [0.0215, 0.0612, 0.1964, 0.9784].
@@ -26,8 +32,8 @@ mounts:
     scene_camera:
       parent: arm_mount
       child: scene_camera
-      xyz: [0.1946, -0.6378, 0.3914]
-      quat_xyzw: [0.0190, 0.0620, 0.2365, 0.9695]
+      xyz: [0.1976, -0.6402, 0.3757]
+      quat_xyzw: [0.0222, 0.0520, 0.1650, 0.9847]
     wrist_camera:
       parent: arm_end_effector_link
       child: wrist_camera

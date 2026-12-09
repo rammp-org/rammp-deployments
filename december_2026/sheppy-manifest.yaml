@@ -2079,14 +2079,14 @@ nodes:
     description: Robot-assisted feeding -- a capability engine the orchestrator drives, one bite per action
     select: single
     alternatives:
-      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.8.3, rammp-org/rammp-feeding) for the 2.0
+      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.8.57, rammp-org/rammp-feeding) for the 2.0
       # arm generation. A release pin: the fork's CI publishes `:<package.xml version>` (and `:latest`) on every merge
       # to main, so a PR moves the pin; rammp_feeding_latest below follows `:latest` instead.
       # Diverges from the fragment: the fleet DDS config and robot interface file (as every docker node here), the
       # image's registry spelled out, and NO planner mount. The fragment has both planners mount
       # /srv/rammp_feeding/config at /feeding because it hands cuRobo its world as a file path; the shared planner is
-      # not changed for one module. Instead the module writes its world into the active robot's
-      # curobo/task_worlds, which the planner already sees through its /config/robot mount (RAMMP_SET below).
+      # not changed for one module. Its boxes reach the planner over /rammp_curobo/update_scene instead (no file, no
+      # mount: #271); planner.world_via defaults to update_scene from 0.8.56.
       #
       # Attended only, and only on a robot set up per rammp-feeding's docs/porting.md: its site file, captured poses
       # and calibrations in the host's /srv/rammp_feeding/config (owned by uid 1000), which drinking shares.
@@ -2103,7 +2103,7 @@ nodes:
       - id: rammp_feeding_docker
         kind: docker
         container: &feeding_container
-          image: ghcr.io/rammp-org/rammp-feeding:0.8.3     # GHCR (the rammp-org fork), arm64
+          image: ghcr.io/rammp-org/rammp-feeding:0.8.57    # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -2116,18 +2116,12 @@ nodes:
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /srv/rammp_feeding/config:/config     # the host's folders, owned by uid 1000 (docs/porting.md)
             - /srv/rammp_feeding/runs:/runs
-            # The world it hands the planner (set_world takes a path the PLANNER opens): written here, read by the
-            # planner as /config/robot/curobo/task_worlds/feeding_world.yaml, inside the robot config it already
-            # mounts. The folder is in the repo (its .gitignore), so it exists, owned by the checkout's user.
-            - ./config/robots/current/curobo/task_worlds:/planner_worlds
+            # No planner world folder: the module hands the planner its boxes over /rammp_curobo/update_scene
+            # (planner.world_via update_scene, RAMMP-CuRobo 2.1.0; #271), so nothing is written for the planner to read.
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
-            # Where that world goes, as the module writes it and as the planner reads it. RAMMP_SET is applied over
-            # the site's local.yaml, and under the `config` param, so a profile's `config` still adds to it.
-            RAMMP_SET: >-
-              planner.world_file=/planner_worlds/feeding_world.yaml,planner.world_file_in_planner=/config/robot/curobo/task_worlds/feeding_world.yaml
           # The node's executable (sheppy appends --ros-args --params-file with the params below)
           command: ["/module_ws/install/rammp_feeding/lib/rammp_feeding/feeding_node"]
         # Per robot, overridable from a profile (docs/interface.md, Parameters). The defaults are the December demo
@@ -2161,7 +2155,7 @@ nodes:
           - /setpoint/gripper
       # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
       # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
-      # pull fails). The daily profile stays on the 0.8.3 pin above.
+      # pull fails). The daily profile stays on the 0.8.57 pin above.
       - id: rammp_feeding_latest
         kind: docker
         container:
@@ -2176,7 +2170,7 @@ nodes:
       - id: feeding_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-feeding:0.8.3
+          image: ghcr.io/rammp-org/rammp-feeding:0.8.57
           network_mode: host
           ipc: host
           volumes:
@@ -2211,10 +2205,10 @@ nodes:
     description: Robot-assisted drinking -- a capability engine the orchestrator drives, one sip per action
     select: single
     alternatives:
-      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.2.4, rammp-org/rammp-drinking), which
-      # vendors rammp-feeding's source (205ebeb) into its own image. A release pin, as feeding's. Diverges from the fragment as feeding
-      # does (fleet DDS, registry spelled out, no planner mount: its drink_world.yaml goes in the active robot's
-      # curobo/task_worlds, which the planner reads through its /config/robot mount, as feeding's world does).
+      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.2.29, rammp-org/rammp-drinking), which
+      # vendors rammp-feeding's source (697fd13) into its own image. A release pin, as feeding's. Diverges from the fragment as feeding
+      # does (fleet DDS, registry spelled out, no planner mount: its boxes go over /rammp_curobo/update_scene, as
+      # feeding's do, #271).
       # Shares feeding's /srv/rammp_feeding state: one site
       # file, one wrist camera mount, one home pose. Attended only.
       # Transcribed from the drinking module's rammp-alternative.yaml. A capability engine (rammp-kitchen-capability-
@@ -2229,7 +2223,7 @@ nodes:
       - id: rammp_drinking_docker
         kind: docker
         container: &drinking_container
-          image: ghcr.io/rammp-org/rammp-drinking:0.2.4     # GHCR (the rammp-org fork), arm64
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.29   # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -2242,15 +2236,11 @@ nodes:
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /srv/rammp_feeding/config:/config     # the host's folders, owned by uid 1000 (rammp-feeding's docs/porting.md)
             - /srv/rammp_feeding/runs:/runs
-            # The world it hands the planner, as feeding's (above): the planner reads it in its /config/robot mount, so
-            # set_world finds it without a planner mount.
-            - ./config/robots/current/curobo/task_worlds:/planner_worlds
+            # No planner world folder, as feeding's (above): its boxes go over /rammp_curobo/update_scene (#271).
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
-            RAMMP_SET: >-
-              planner.world_file=/planner_worlds/drink_world.yaml,planner.world_file_in_planner=/config/robot/curobo/task_worlds/drink_world.yaml
           # The node's executable (sheppy appends --ros-args --params-file with the params below)
           command: ["/module_ws/install/rammp_drinking/lib/rammp_drinking/drinking_node"]
         # Per robot, overridable from a profile (docs/interface.md, Parameters). The default is the December demo robot's
@@ -2279,7 +2269,7 @@ nodes:
           - /reset
       # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
       # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
-      # pull fails). The daily profile stays on the 0.2.4 pin above.
+      # pull fails). The daily profile stays on the 0.2.29 pin above.
       - id: rammp_drinking_latest
         kind: docker
         container:
@@ -2294,7 +2284,7 @@ nodes:
       - id: drinking_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-drinking:0.2.4
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.29
           network_mode: host
           ipc: host
           volumes:

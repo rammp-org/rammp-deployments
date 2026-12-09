@@ -2701,6 +2701,11 @@ nodes:
         # paths go here too, never hard-coded in the node.
         params: &fridge_hook_params
           use_orchestrator: true
+          # An open from the UI first waits at the start pose while the person lines the chair up with the fridge,
+          # guided on the UI by the wrist camera, until they press Open the door (engines #176, line_up.py).
+          # Off here; images before engines 7814dd8 don't declare it and ignore it.
+          ui_line_up: false
+          ui_line_up_style: ghost_top
           mock: false
           open_profile: hook
           open_hook_fallback: false

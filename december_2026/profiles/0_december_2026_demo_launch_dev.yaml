@@ -128,6 +128,9 @@ overrides:
   # A rosbag of every run, in /home/snorlax/daily/data/<engine>/ (place_container's is above). The demo
   # profile sets all six false.
   fridge:
+    # The fridge line-up guide before the open (engines #176): on the touchscreen's Open
+    # Fridge Door, not the wheelchair-driving one. A no-op on an image without it
+    ui_line_up: true
     record_bag: true
   microwave:
     record_bag: true

@@ -125,6 +125,9 @@ overrides:
   # then keep no record of a run at all (their run.json is written with the bag); the others still write
   # their run logs. The dev profile sets all six true.
   fridge:
+    # The fridge line-up guide before the open (engines #176): on the touchscreen's Open
+    # Fridge Door, not the wheelchair-driving one. A no-op on an image without it
+    ui_line_up: true
     record_bag: false
   microwave:
     record_bag: false

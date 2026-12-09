@@ -491,7 +491,17 @@ def test_a_summary_of_a_folder_with_no_times_says_so(tmp_path):
 def test_the_node_runs_the_script_from_this_checkout_and_keeps_its_csv_on_the_host():
     manifest = yaml.safe_load((DECEMBER / "sheppy-manifest.yaml").read_text())
     (node,) = [n for n in manifest["nodes"] if n["name"] == "task_timer"]
-    (alt,) = node["alternatives"]
+    alt, dry_run = node["alternatives"]
+    assert (alt["id"], dry_run["id"]) == ("task_timer_docker", "task_timer_dry_run")
+    # The dry-run alternative is the same container, its sessions named dry_run_<n>.
+    assert dry_run["container"]["command"] == [
+        *alt["container"]["command"],
+        "--dry-run",
+    ]
+    assert {k: v for k, v in dry_run["container"].items() if k != "command"} == {
+        k: v for k, v in alt["container"].items() if k != "command"
+    }
+    assert dry_run["publishes"] == [] and "params" not in dry_run
     container = alt["container"]
     assert "../scripts/task_timer.py:/task_timer.py:ro" in container["volumes"]
     assert (REPO / "scripts" / "task_timer.py").is_file()
@@ -510,9 +520,26 @@ def test_the_node_runs_the_script_from_this_checkout_and_keeps_its_csv_on_the_ho
 
 
 def test_both_demo_profiles_run_the_task_timer():
-    for name in ("0_december_2026_demo_launch", "0_december_2026_demo_launch_dev"):
+    # The pinned demo launch is the official dry runs' profile; the dev one is for testing.
+    for name, alt in (
+        ("0_december_2026_demo_launch", "task_timer_dry_run"),
+        ("0_december_2026_demo_launch_dev", "task_timer_docker"),
+    ):
         profile = yaml.safe_load((DECEMBER / "profiles" / f"{name}.yaml").read_text())
-        assert profile["selections"]["task_timer"] == "task_timer_docker", name
+        assert profile["selections"]["task_timer"] == alt, name
+
+
+def test_the_node_names_its_session_by_whether_it_is_a_dry_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(timer, "watch", lambda out, ros_args: None)
+    (tmp_path / timer.today() / "session_1").mkdir(parents=True)
+    for argv, label in (
+        ([], "session_2"),
+        (["--dry-run"], "dry_run_1"),
+        (["--dry-run", "--label", "rehearsal"], "rehearsal"),
+    ):
+        assert timer.main(["--out", str(tmp_path), *argv]) == 0
+        assert timer.read_session(tmp_path) == (label, timer.today())
+        assert timer.recording(tmp_path)
 
 
 SH = REPO / "scripts" / "task_timer.sh"

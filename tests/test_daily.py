@@ -297,7 +297,7 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    assert len(values) == 10
+    assert len(values) == 11
     assert not any(values.values())
 
 
@@ -321,14 +321,35 @@ def test_demo_launch_records_no_bags_and_its_dev_profile_records_them():
         assert dev["overrides"][name]["record_bag"] is True
 
 
-def test_demo_launch_dev_differs_only_in_record_bag():
+# The nodes the dev profile runs from their default branch's image where the demo pins one:
+# node -> (the demo's pinned alternative, the dev profile's development one).
+DEV_IMAGES = {
+    "orchestrator": ("orchestrator_pinned", "orchestrator"),
+    "ui_bridge": ("ui_bridge_pinned", "ui_bridge"),
+    "fridge": ("fridge_hook", "fridge_hook_dev"),
+}
+
+
+@pytest.mark.parametrize("name", DEV_IMAGES)
+def test_demo_launch_dev_runs_the_development_image(name):
+    pinned, development = DEV_IMAGES[name]
+    assert _profile(DEMO)["selections"][name] == pinned
+    assert _profile(DEMO_DEV)["selections"][name] == development
+    assert alt(name, development)["container"]["pull_policy"] == "prefer_latest"
+    # Only the image differs: the same parameters, so the profiles' overrides mean the same.
+    assert alt(name, development).get("params") == alt(name, pinned).get("params")
+
+
+def test_demo_launch_dev_differs_only_in_record_bag_and_development_images():
     def rest(profile: dict) -> dict:
         overrides = {
             node: {k: v for k, v in params.items() if k != "record_bag"}
             for node, params in profile["overrides"].items()
         }
         return {
-            "selections": profile["selections"],
+            "selections": {
+                n: a for n, a in profile["selections"].items() if n not in DEV_IMAGES
+            },
             "overrides": {n: p for n, p in overrides.items() if p},
         }
 

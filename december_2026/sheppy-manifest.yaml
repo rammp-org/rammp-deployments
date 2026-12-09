@@ -2684,7 +2684,7 @@ nodes:
         tier: experimental
         kind: docker
         ros_node_name: fridge
-        container:
+        container: &fridge_hook_container
           # Gen 1.5 hook build with the grip check that skips a dropped gripper reading (engines 8b4a8a71, #144).
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:75afa5a94c8cefadee107ec2041f4d4df3149e06391a71179d5e4f7e327b95e6
           network_mode: host
@@ -2709,7 +2709,7 @@ nodes:
         # Defaults for every value a deployment may change per robot or from the sheppy
         # TUI; a profile can override only keys listed here. Hosts, ports and file
         # paths go here too, never hard-coded in the node.
-        params:
+        params: &fridge_hook_params
           use_orchestrator: true
           mock: false
           open_profile: hook
@@ -2925,8 +2925,8 @@ nodes:
           docking_odom_to_axle_xy: [0.0, 0.0]
           # The UI bridge node whose request_user_input action and service show the UI buttons' panels (capability_engine).
           ui_bridge_node_name: ui_bridge_node
-        publishes: [/fridge/status]
-        subscribes:
+        publishes: &fridge_hook_publishes [/fridge/status]
+        subscribes: &fridge_hook_subscribes
           - /stream_status
           - /tf
           - /tf_static
@@ -2941,6 +2941,19 @@ nodes:
           - /wrist_camera/infra2/image_rect_raw
           - /wrist_camera/infra2/camera_info
           - /perception/object_detections
+      # The same hook build from engines `dev`: moves on every merge to dev; prefer_latest pulls it at every
+      # start. For profiles that follow dev (0_december_2026_demo_launch_dev).
+      - id: fridge_hook_dev
+        tier: experimental
+        kind: docker
+        ros_node_name: fridge
+        container:
+          <<: *fridge_hook_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook:dev
+          pull_policy: prefer_latest
+        params: *fridge_hook_params
+        publishes: *fridge_hook_publishes
+        subscribes: *fridge_hook_subscribes
       - id: fridge_mock
         kind: docker
         container:

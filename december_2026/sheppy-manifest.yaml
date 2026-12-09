@@ -1887,20 +1887,27 @@ nodes:
           - /fisheye_rear_left/camera_info
           - /fisheye_rear_right/image_raw/compressed
           - /fisheye_rear_right/camera_info
+          # camera_stream_node's wrist camera layer (rammp-UI-bridge#29, images from 8b970d7): the wrist
+          # camera's RGB-D at the node's defaults (and their /wrist_camera/{color,depth}/camera_info), as
+          # camera/wrist/color and camera/wrist/depth, posed from TF at each frame's stamp.
+          - /wrist_camera/color/image_raw
+          - /wrist_camera/depth/image_rect_raw
           - /joint_states
           - /base/joint_states
           - /tf
           - /tf_static
       # The same bridge at a fixed image, for a profile that pins its versions
       # (0_december_2026_demo_launch). rammp-UI-bridge has no release yet, so this is the image its
-      # CI built for main 581538c (rammp-UI-bridge#27, 2026-12-07; CI green): a tap on the camera
-      # overlay away from every object reaches the engine's open question as `image_tapped`
-      # (#272: place_container's tap on the table). Before it (c4c6d01) the bridge dropped such taps.
+      # CI built for main 8b970d7 (rammp-UI-bridge#29, 2026-12-08; CI green): camera_stream_node also
+      # streams the wrist camera's RGB-D (camera/wrist/*, channels 3-4), so RammpUI shows it in 3D next
+      # to the scene camera. Before it, 581538c (#27, 2026-12-07): a tap on the camera overlay away from
+      # every object reaches the engine's open question as `image_tapped` (#272: place_container's tap
+      # on the table); before that (c4c6d01) the bridge dropped such taps.
       - id: ui_bridge_pinned
         kind: docker
         container:
           <<: *ui_bridge_container
-          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-581538ca969c696d7d4f9a16b3200735c864a634
+          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-8b970d74f91ae3ff8f39a0d077d69227b3351693
         params: *ui_bridge_params
         publishes: *ui_bridge_publishes
         subscribes: *ui_bridge_subscribes

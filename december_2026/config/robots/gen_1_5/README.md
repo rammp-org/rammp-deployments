@@ -36,12 +36,13 @@ copies: a link out of this directory does not resolve inside them.
   mount and puck.
 
 - `transforms/`: `cameras.yaml` is calibrated on this chair (2026-11-18), both cameras.
-  `world.yaml`'s `base_link -> arm_mount` is still a placeholder, estimated from the scan,
-  with `base_link` where flatbot's MIB puts it.
+  `world.yaml`'s `base_link -> arm_mount` is fitted to the scene camera's depth against the
+  wheel odometry (2026-12-08), not measured; the fisheyes placed through the arm move with it.
 
 ## Not done yet
 
 - The cushion and the footrests are not in the planner's chair.
-- `base_link -> arm_mount`: measure or calibrate it on the chair.
+- `base_link -> arm_mount`: separate it from `arm_mount -> scene_camera` (a bag with the arm in the
+  scene camera's view), or measure it on the chair.
 - A rest pose clear of the chair: flatbot's puts the arm's upper arm 100 mm into the
   arm-side armrest, so the planner refuses plans that start there.

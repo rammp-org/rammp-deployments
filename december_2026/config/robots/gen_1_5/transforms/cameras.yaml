@@ -15,6 +15,9 @@ mounts:
   ros__parameters:
     transforms: [scene_camera, wrist_camera, fisheye_front_left, fisheye_front_right, fisheye_side_left,
                  fisheye_side_right, fisheye_rear_left, fisheye_rear_right]
+    # Turned 4.7 deg about arm_mount's z (yaw) 2026-12-08, with world.yaml's arm_mount fit (the scene
+    # camera's depth against the wheel odometry, the 2026-12-05_113842 bag); xyz kept. Was (#226):
+    # quat_xyzw [0.0215, 0.0612, 0.1964, 0.9784].
     # Re-aligned to the wrist camera 2026-12-02 (values from the owner). Was (#211, by-eye depth overlay
     # on the wrist camera's, 2026-11-30): xyz [0.2011, -0.5748, 0.3994], quat_xyzw [0.0259, 0.0105,
     # 0.1974, 0.9799]; before that (#209, ChArUco): xyz [0.1739, -0.6187, 0.3901], quat_xyzw
@@ -24,7 +27,7 @@ mounts:
       parent: arm_mount
       child: scene_camera
       xyz: [0.1946, -0.6378, 0.3914]
-      quat_xyzw: [0.0215, 0.0612, 0.1964, 0.9784]
+      quat_xyzw: [0.0190, 0.0620, 0.2365, 0.9695]
     wrist_camera:
       parent: arm_end_effector_link
       child: wrist_camera
@@ -40,33 +43,38 @@ mounts:
     # and through the scene camera (arm_mount -> scene_camera, cameras.yaml #226); they agree within 60 mm /
     # 0.8 deg. The design mounts (rail_tail_balanced.yaml) sit ~0.62 m further back; not used.
     # Replaces the 2026-12-03 trial solve (#244), which was placed by a rigid fit to the design mounts.
+    # Moved with arm_mount 2026-12-08 (world.yaml: x -0.5242, y +0.0623), since they were placed through
+    # it; rotations kept. That puts them within 0.05-0.14 m in x of #244's design-fit placement.
+    # Before: front_left [0.707885, 0.276829, 0.498833], front_right [0.528685, -0.297453, 0.470738],
+    # side_left [0.320030, 0.264905, 0.451455], side_right [0.330467, -0.381567, 0.458252],
+    # rear_left [0.201188, 0.223098, 0.415867], rear_right [0.234301, -0.337484, 0.424312].
     fisheye_front_left:
       parent: base_link
       child: fisheye_front_left
-      xyz: [0.707885, 0.276829, 0.498833]
+      xyz: [0.183685, 0.339129, 0.498833]
       quat_xyzw: [-0.996646236, -0.029108406, 0.076467344, 0.001313893]
     fisheye_front_right:
       parent: base_link
       child: fisheye_front_right
-      xyz: [0.528685, -0.297453, 0.470738]
+      xyz: [0.004485, -0.235153, 0.470738]
       quat_xyzw: [0.996022544, 0.018305518, -0.086680333, 0.009514189]
     fisheye_side_left:
       parent: base_link
       child: fisheye_side_left
-      xyz: [0.320030, 0.264905, 0.451455]
+      xyz: [-0.204170, 0.327205, 0.451455]
       quat_xyzw: [0.544186885, 0.773641673, -0.180558795, 0.269699310]
     fisheye_side_right:
       parent: base_link
       child: fisheye_side_right
-      xyz: [0.330467, -0.381567, 0.458252]
+      xyz: [-0.193733, -0.319267, 0.458252]
       quat_xyzw: [-0.554784063, 0.759160174, 0.191641916, 0.281360712]
     fisheye_rear_left:
       parent: base_link
       child: fisheye_rear_left
-      xyz: [0.201188, 0.223098, 0.415867]
+      xyz: [-0.323012, 0.285398, 0.415867]
       quat_xyzw: [-0.362518033, -0.930145535, -0.032799072, 0.048313360]
     fisheye_rear_right:
       parent: base_link
       child: fisheye_rear_right
-      xyz: [0.234301, -0.337484, 0.424312]
+      xyz: [-0.289899, -0.275184, 0.424312]
       quat_xyzw: [0.396617233, -0.915095963, 0.031866036, 0.065411814]

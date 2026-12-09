@@ -9,13 +9,19 @@
 # on the CI images of one commit (neither has cut a release yet), and the
 # cameras, foxglove, static_tf and perception on the images the manifest already
 # pins.
-# Not pinned yet: the engines (box_opening :dev; feeding and drinking :latest),
-# pulled at every start, as in gen_1_5_full. The UI runs whichever build
-# scripts/install_ui.sh last installed, as in gen_1_5_full.
+# Not pinned yet: the engines (the kitchen engines' :dev; feeding and drinking
+# :latest; fridge_peering_mode a build made on the robot), as in gen_1_5_full.
+# The UI runs whichever build scripts/install_ui.sh last installed, as in
+# gen_1_5_full.
 # The release planner does not publish /rammp_curobo/collision_model, so the arm
 # control panel shows no collision overlay here (gen_1_5_full's nightly does).
 #
-# Everything else matches gen_1_5_full.yaml; keep the two in step.
+# Everything else matches gen_1_5_full.yaml but task_timer (here only: it times each task the
+# demo runs); keep the two in step.
+#
+# No engine writes a rosbag of its runs here (record_bag false below, for every selected engine
+# that has it). 0_december_2026_demo_launch_dev.yaml is this profile with them on, and with the
+# orchestrator, the UI bridge and the fridge hook on their development images, for development.
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
@@ -30,7 +36,11 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# box_opening is ARMED (allow_execute) for the touchscreen (its overrides below).
+# Every kitchen engine comes up ARMED (allow_execute) for the touchscreen, but
+# fridge_peering_mode, which is dry until flipped in the TUI (`p`).
+# The hook fridge's open and microwave_place's place load the arm past the
+# driver's stock contact thresholds (#275): expect the arm to stop there until
+# the engines raise them for their contact.
 description: December 2026 demo launch — gen_1_5_full with every node but the engines pinned to a release
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -52,12 +62,29 @@ selections:
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge_pinned
   orchestrator: orchestrator_pinned
-  # Engines: not pinned yet.
+  # The fridge hook is pinned by digest. The other engines use development images.
   box_opening: box_opening_dev
+  # The tupperware grab (engines #140's hybrid route; its settings under overrides).
+  grab_container: grab_container_dev
+  fridge: fridge_hook
   feeding: rammp_feeding_latest
   drinking: rammp_drinking_latest
+  microwave: microwave_dev
+  # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
+  # the tap has two engines answering (#241).
+  microwave_place: microwave_place_dev
+  microwave_grab: microwave_grab_dev
+  button_press: button_press_dev
+  place_container: place_container_dev
+  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
+  # (allow_execute false), unlike the others.
+  fridge_peering_mode: fridge_peering_mode_local
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel
+  # How long each task and each of its phases took: a folder per day,
+  # /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/task_times.txt
+  # (the manifest's task_timer node says what else it writes and how to summarise it).
+  task_timer: task_timer_docker
   # The six GMSL fisheyes (see gen_1_5_full.yaml).
   fisheye_front_left: tevs_gmsl_docker
   fisheye_front_right: tevs_gmsl_docker
@@ -83,3 +110,27 @@ overrides:
     speed_scale: 0.5
     mission_frames: true
     video: true
+  grab_container:
+    # As in gen_1_5_full.yaml (the reasons are there).
+    default_route: hybrid
+    grasp_around_deg: -25.0
+  place_container:
+    # The hand's heading is free while carrying: `joints` (the manifest's value until
+    # #260) refused every place_here on this chair, the spot out of reach straight
+    # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
+    carry_targets: level
+    record_bag: false
+  # No rosbags at the demo: record_bag false on every selected engine that has it (place_container's is
+  # above; tests/test_daily.py checks none is missed). microwave_place, microwave_grab and place_container
+  # then keep no record of a run at all (their run.json is written with the bag); the others still write
+  # their run logs. The dev profile sets all six true.
+  fridge:
+    record_bag: false
+  microwave:
+    record_bag: false
+  microwave_place:
+    record_bag: false
+  microwave_grab:
+    record_bag: false
+  button_press:
+    record_bag: false

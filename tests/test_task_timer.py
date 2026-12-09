@@ -546,15 +546,40 @@ def test_the_host_script_runs_the_manifests_container_under_sheppys_name():
     assert SH.stat().st_mode & 0o111
 
 
-def test_the_default_label_is_the_days_next_dry_run(tmp_path):
+def test_the_default_label_is_the_days_next_session(tmp_path):
     day = tmp_path / "2026-12-08"
-    assert timer.next_label(tmp_path, "2026-12-08") == "dry_run_1"  # no day folder yet
-    for name in ("dry_run_1", "dry_run_3", "dry_run_x", "morning_run", "dry_run_10"):
+    assert timer.next_label(tmp_path, "2026-12-08") == "session_1"  # no day folder yet
+    for name in ("session_1", "session_3", "session_x", "morning_run", "session_10"):
         (day / name).mkdir(parents=True)
-    (day / "dry_run_99").write_text("")  # a file, not a session
-    (tmp_path / "2026-12-07" / "dry_run_40").mkdir(parents=True)  # another day's
-    assert timer.next_label(tmp_path, "2026-12-08") == "dry_run_11"
-    assert timer.next_label(tmp_path, "2026-12-09") == "dry_run_1"
+    (day / "session_99").write_text("")  # a file, not a session
+    (tmp_path / "2026-12-07" / "session_40").mkdir(parents=True)  # another day's
+    assert timer.next_label(tmp_path, "2026-12-08") == "session_11"
+    assert timer.next_label(tmp_path, "2026-12-09") == "session_1"
+    # Official dry runs are numbered apart from the sessions.
+    assert timer.next_label(tmp_path, "2026-12-08", timer.DRY_RUN_LABEL) == "dry_run_1"
+    (day / "dry_run_2").mkdir()
+    assert timer.next_label(tmp_path, "2026-12-08", "dry_run_") == "dry_run_3"
+    assert timer.next_label(tmp_path, "2026-12-08") == "session_11"
+
+
+def test_a_session_past_midnight_stays_in_the_day_it_began(tmp_path):
+    (tmp_path / timer.LABEL_NAME).write_text("dry run 2\n2026-12-08\n")
+    assert timer.read_session(tmp_path) == ("dry_run_2", "2026-12-08")
+    after_midnight = fed()
+    after_midnight.start_wall = WALL.replace(day=9, hour=0, minute=30)
+    timer.write_run(tmp_path, after_midnight, *timer.read_session(tmp_path))
+    assert (tmp_path / "2026-12-08" / "dry_run_2" / timer.CSV_NAME).exists()
+    assert not (tmp_path / "2026-12-09").exists()
+    # A label file with no day (or not a day): the run's own day, as before.
+    for text in ("dry_run_2\n", "dry_run_2\nyesterday\n"):
+        (tmp_path / timer.LABEL_NAME).write_text(text)
+        assert timer.read_session(tmp_path) == ("dry_run_2", None)
+    timer.write_run(tmp_path, after_midnight, *timer.read_session(tmp_path))
+    assert (tmp_path / "2026-12-09" / "dry_run_2" / timer.CSV_NAME).exists()
+    (tmp_path / timer.LABEL_NAME).write_text("")
+    assert timer.read_session(tmp_path) == ("", None)
+    timer.write_session(tmp_path, "session_4", "2026-12-10")
+    assert timer.read_session(tmp_path) == ("session_4", "2026-12-10")
 
 
 def test_the_host_script_labels_sessions_as_the_timer_does(tmp_path):
@@ -588,20 +613,45 @@ def test_the_host_script_labels_sessions_as_the_timer_does(tmp_path):
 
     for text in ("  Tuesday 8b ", "../../etc", "ok-1.2_z", "dry run 2"):
         assert label_after("label", text) == timer.read_label_text(text)
-        assert (data / "label").read_text().strip() == timer.read_label_text(text)
+        # Read as the timer reads it: the label, and the day the session began.
+        assert timer.read_session(data) == (timer.read_label_text(text), timer.today())
     assert run("stop").returncode == 0 and not timer.recording(data)
 
-    # The timer already up: `start` and a bare `label` begin the day's next dry_run_<n>.
+    # The timer already up: `start` and a bare `label` begin the day's next session_<n>.
     (tmp_path / "up").write_text("")
-    assert label_after("start") == "dry_run_1" and timer.recording(data)
-    assert label_after("start") == "dry_run_1"  # nothing was recorded in it
-    (data / timer.today() / "dry_run_1").mkdir(parents=True)
-    assert label_after("start") == "dry_run_2"
-    (data / timer.today() / "dry_run_2").mkdir()
-    assert label_after("label") == "dry_run_3"
+    today = data / timer.today()
+    assert label_after("start") == "session_1" and timer.recording(data)
+    assert label_after("start") == "session_1"  # nothing was recorded in it
+    (today / "session_1").mkdir(parents=True)
+    assert label_after("start") == "session_2"
+    (today / "session_2").mkdir()
+    assert label_after("label") == "session_3"
+    # `dry-run`: the day's next dry_run_<n>, numbered apart from the sessions.
+    assert label_after("dry-run") == "dry_run_1" and timer.recording(data)
+    (today / "dry_run_1").mkdir()
+    assert label_after("dry-run") == "dry_run_2"
     assert label_after("start", "dry run 7") == "dry_run_7"
     assert "recording stopped" not in run("status").stdout
+
+    # Renaming the session being recorded carries on under the new name, in its own day,
+    # even when that day is not today (a session past midnight).
+    (data / "2026-12-08" / "dry_run_2").mkdir(parents=True)
+    timer.write_session(data, "dry_run_2", "2026-12-08")
+    (fake / "docker").write_text(
+        "#!/bin/sh\n"
+        f"case $1 in ps) [ ! -e {tmp_path}/up ] || echo abc ;;"
+        ' logs) echo "task times go to" ;;'
+        # as_container's `run` runs its command here, on tmp_path's folder.
+        ' run) case "$*" in *--entrypoint*) for a; do last=$a; done;'
+        f' sh -c "$(printf %s "$last" | sed "s#/task_times#{data}#g")" ;; esac ;; esac\n'
+    )
+    renamed = run("rename", "dry_run_2", "dry_run_1", "2026-12-08")
+    assert renamed.returncode == 0, renamed.stderr
+    assert (data / "2026-12-08" / "dry_run_1").is_dir()
+    assert timer.read_session(data) == ("dry_run_1", "2026-12-08")
+
     # Not up: `start` runs the container, which names the session itself (a fake here).
+    timer.write_session(data, "dry_run_7", timer.today())
     (tmp_path / "up").unlink()
     assert label_after("start") == "dry_run_7"
 
@@ -612,6 +662,7 @@ def test_the_host_script_labels_sessions_as_the_timer_does(tmp_path):
         assert shown.returncode == 0 and shown.stdout.startswith("Usage: task_timer.sh")
         for command in (
             "start",
+            "dry-run",
             "stop",
             "label",
             "rename",

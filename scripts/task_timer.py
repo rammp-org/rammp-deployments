@@ -4,7 +4,7 @@
     python3 task_timer.py --out /task_times      # the manifest's task_timer node runs this
     python3 scripts/task_timer.py summary /home/snorlax/daily/data/task_times/2026-12-08
     python3 scripts/task_timer.py bag /home/snorlax/rammp_bags/force/<start> [--out <dir>]
-    python3 scripts/task_timer.py next-label /home/snorlax/daily/data/task_times
+    python3 scripts/task_timer.py next-label /home/snorlax/daily/data/task_times [--prefix dry_run_]
 
 It moves nothing and commands nothing: it only listens, to small messages (no camera topic).
 Every engine built on rammp-kitchen-capability-engines' CapabilityEngine publishes
@@ -22,12 +22,15 @@ A phase lasts from the progress message that first names it to the next one nami
 (or the run's end): the phases are the engine's own, under its names, and a phase it never
 reports is not there. Time before the first one is "(start)".
 
-A folder per day in the --out directory, <out>/<YYYY-MM-DD>/ (the local date a run started),
-and under it a folder per session label: the text in <out>/label when the run ends. Every
-start of the node is a new session, labelled --label or else dry_run_<n>, one past the
-day's highest (dry_run_1, dry_run_2, ...); an emptied label file puts runs in the day's folder. Nothing is written while <out>/recording says "off"; every start of the node sets
+A folder per session, <out>/<YYYY-MM-DD>/<label>/: the label and the day are the two lines
+of <out>/label when the run ends, the day being the one the session began on, so a session
+that goes past midnight stays in one folder. Every start of the node is a new session,
+labelled --label or else session_<n>, one past the day's highest (session_1, session_2, ...);
+an official dry run is labelled dry_run_<n> (scripts/task_timer.sh dry-run). With no day in
+the file a run goes in the day it started, and an emptied label file puts runs in the day's
+folder. Nothing is written while <out>/recording says "off"; every start of the node sets
 it "on". The node makes both files, writable by anyone: scripts/task_timer.sh sets them
-(start, stop, label), and renames a recorded session.
+(start, dry-run, stop, label), and renames a recorded session.
 Three files there, a run appended to each as it ends:
     task_times.txt     for reading: a line per task, its phases under it
     task_times.csv     a row per task  (start, engine, action, duration_s, paused_s, outcome)
@@ -79,7 +82,9 @@ FLAGGED_PHASES_NAME = "task_phases_flagged.csv"
 FLAGGED_FIELDS = (*FIELDS, "copies")
 LABEL_NAME = "label"
 RECORDING_NAME = "recording"
-DEFAULT_LABEL = "dry_run_"
+DEFAULT_LABEL = "session_"
+DRY_RUN_LABEL = "dry_run_"
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 STATUS_TOPIC = re.compile(r"^/([A-Za-z0-9_]+)/status$")
 GOAL_STATUS_SUFFIX = "/execute_action/_action/status"
@@ -374,16 +379,29 @@ def append_row(path: Path, row: dict, fields: tuple[str, ...] = FIELDS) -> None:
         writer.writerow(row)
 
 
-def read_label(out_dir: Path) -> str:
-    """The session label in <out>/label, as a folder name: "" when there is none.
+def read_session(out_dir: Path) -> tuple[str, str | None]:
+    """The session in <out>/label: its label, as a folder name ("" when there is none), and
+    the day it began (its second line; None when there is none).
 
     Spaces become "_" and anything but letters, digits, "_", "-" and "." is dropped, so
     whatever is written there is a safe single folder.
     """
     try:
-        return read_label_text((out_dir / LABEL_NAME).read_text(errors="replace"))
+        lines = (out_dir / LABEL_NAME).read_text(errors="replace").splitlines()
     except OSError:
-        return ""
+        return "", None
+    label = read_label_text(lines[0]) if lines else ""
+    day = lines[1].strip() if len(lines) > 1 else ""
+    return label, day if DAY.match(day) else None
+
+
+def read_label(out_dir: Path) -> str:
+    """The session label in <out>/label, as a folder name: "" when there is none."""
+    return read_session(out_dir)[0]
+
+
+def write_session(out_dir: Path, label: str, day: str) -> None:
+    (out_dir / LABEL_NAME).write_text(f"{label}\n{day}\n")
 
 
 def read_label_text(text: str) -> str:
@@ -391,19 +409,20 @@ def read_label_text(text: str) -> str:
     return label.strip("._")[:60]
 
 
-def next_label(out_dir: Path, day: str) -> str:
-    """The default label of a new session: dry_run_<n>, one past the day's highest recorded.
+def next_label(out_dir: Path, day: str, prefix: str = DEFAULT_LABEL) -> str:
+    """The label of a new session: <prefix><n>, one past the day's highest recorded
+    (session_<n> by default, dry_run_<n> for an official dry run).
 
     Only a session with a task in it has a folder, so a session that recorded nothing does
     not use up its number.
     """
     taken = [
         int(match.group(1))
-        for folder in (out_dir / day).glob(f"{DEFAULT_LABEL}*")
+        for folder in (out_dir / day).glob(f"{prefix}*")
         if folder.is_dir()
-        and (match := re.fullmatch(rf"{DEFAULT_LABEL}(\d+)", folder.name))
+        and (match := re.fullmatch(rf"{re.escape(prefix)}(\d+)", folder.name))
     ]
-    return f"{DEFAULT_LABEL}{max(taken, default=0) + 1}"
+    return f"{prefix}{max(taken, default=0) + 1}"
 
 
 def today() -> str:
@@ -418,15 +437,16 @@ def recording(out_dir: Path) -> bool:
         return True
 
 
-def write_run(out_dir: Path, run: Run, label: str = "") -> None:
-    """Append a finished run to the three files of the day it started (its local date), in
-    the label's folder under it when there is a label.
+def write_run(out_dir: Path, run: Run, label: str = "", day: str | None = None) -> None:
+    """Append a finished run to the three files of its day, in the label's folder under it
+    when there is a label. Its day is the session's, `day`, when given (a session past
+    midnight stays in one folder), else the day the run started (its local date).
 
     A run timed while more than one copy of its engine was up may be wrong (another copy's
     status can start or end it): its rows go to task_times_flagged.csv and
     task_phases_flagged.csv instead, out of the summary, and task_times.txt says so.
     """
-    out_dir = out_dir / f"{run.start_wall:%Y-%m-%d}" / label
+    out_dir = out_dir / (day or f"{run.start_wall:%Y-%m-%d}") / label
     out_dir.mkdir(parents=True, exist_ok=True)
     if run.copies > 1:
         append_row(
@@ -650,8 +670,8 @@ def watch(out_dir: Path, ros_args: list[str]) -> None:
             if not recording(out_dir):
                 log.info(f"not recorded (recording is off): {run.engine} {run.action}")
                 continue
-            label = read_label(out_dir)
-            write_run(out_dir, run, label)
+            label, day = read_session(out_dir)
+            write_run(out_dir, run, label, day)
             log.info((f"[{label}] " if label else "") + run.text().rstrip())
 
     def on_status(engine: str, msg) -> None:
@@ -741,7 +761,13 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["next-label"]:
         parser = argparse.ArgumentParser(prog="task_timer.py next-label")
         parser.add_argument("out", type=Path, help="the folder of days")
-        print(next_label(parser.parse_args(argv[1:]).out, today()))
+        parser.add_argument(
+            "--prefix",
+            default=DEFAULT_LABEL,
+            help=f"the label before the number (default {DEFAULT_LABEL})",
+        )
+        args = parser.parse_args(argv[1:])
+        print(next_label(args.out, today(), args.prefix))
         return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -758,7 +784,7 @@ def main(argv: list[str]) -> int:
     # (scripts/task_timer.sh does both). Every start is a new session, recording: a stop and
     # the last session's label do not outlive it.
     label = read_label_text(args.label) or next_label(args.out, today())
-    (args.out / LABEL_NAME).write_text(f"{label}\n")
+    write_session(args.out, label, today())
     (args.out / RECORDING_NAME).write_text("on\n")
     for control in (LABEL_NAME, RECORDING_NAME):
         (args.out / control).chmod(0o666)

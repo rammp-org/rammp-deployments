@@ -387,12 +387,8 @@ def test_demo_launch_dev_runs_the_development_image(name):
     assert alt(name, development).get("params") == alt(name, pinned).get("params")
 
 
-# What a run writes to disk only for debugging: the demo launch turns these off, and its dev profile may
-# leave them on.
-DEBUG_OUTPUT = {"record_bag", "mission_frames", "video", "log_dir", "stage_viz_enabled"}
-
-
-def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
+def test_demo_launch_dev_differs_only_in_record_bag_development_images_and_timer():
+    # task_timer: the demo launch records official dry runs, the dev profile sessions.
     def rest(profile: dict) -> dict:
         overrides = {
             node: {k: v for k, v in params.items() if k not in DEBUG_OUTPUT}
@@ -402,7 +398,7 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
             "selections": {
                 n: a
                 for n, a in profile["selections"].items()
-                if n not in DEV_IMAGES and n not in DEMO_PINS
+                if n not in DEV_IMAGES and n not in DEMO_PINS and n != "task_timer"
             },
             "overrides": {n: p for n, p in overrides.items() if p},
         }

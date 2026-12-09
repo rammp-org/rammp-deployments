@@ -26,7 +26,8 @@ A folder per session, <out>/<YYYY-MM-DD>/<label>/: the label and the day are the
 of <out>/label when the run ends, the day being the one the session began on, so a session
 that goes past midnight stays in one folder. Every start of the node is a new session,
 labelled --label or else session_<n>, one past the day's highest (session_1, session_2, ...);
-an official dry run is labelled dry_run_<n> (scripts/task_timer.sh dry-run). With no day in
+an official dry run is labelled dry_run_<n> (--dry-run, which the manifest's dry-run alternative
+passes, or scripts/task_timer.sh dry-run). With no day in
 the file a run goes in the day it started, and an emptied label file puts runs in the day's
 folder. Nothing is written while <out>/recording says "off"; every start of the node sets
 it "on". The node makes both files, writable by anyone: scripts/task_timer.sh sets them
@@ -776,6 +777,11 @@ def main(argv: list[str]) -> int:
         help=f"this session's label (default: the next {DEFAULT_LABEL}<n>)",
     )
     parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help=f"an official dry run: without --label, the next {DRY_RUN_LABEL}<n>",
+    )
+    parser.add_argument(
         "--out", type=Path, required=True, help="directory for the day folders"
     )
     args, ros_args = parser.parse_known_args(argv)
@@ -783,7 +789,8 @@ def main(argv: list[str]) -> int:
     # Anyone on the host can set the label and stop the recording, whoever this runs as
     # (scripts/task_timer.sh does both). Every start is a new session, recording: a stop and
     # the last session's label do not outlive it.
-    label = read_label_text(args.label) or next_label(args.out, today())
+    prefix = DRY_RUN_LABEL if args.dry_run else DEFAULT_LABEL
+    label = read_label_text(args.label) or next_label(args.out, today(), prefix)
     write_session(args.out, label, today())
     (args.out / RECORDING_NAME).write_text("on\n")
     for control in (LABEL_NAME, RECORDING_NAME):

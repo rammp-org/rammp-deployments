@@ -823,7 +823,7 @@ nodes:
       # as the image's user, so the folder needs no setup (docker creates it).
       - id: task_timer_docker
         kind: docker
-        container:
+        container: &task_timer_container
           image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3
           network_mode: host
           ipc: host
@@ -838,6 +838,16 @@ nodes:
             ROS_DOMAIN_ID: "0"
           # -u: each row reaches `sheppy logs` as it is written.
           command: ["python3", "-u", "/task_timer.py", "--out", "/task_times"]
+        publishes: []
+        subscribes: []
+      # The same, its sessions official dry runs: dry_run_1, dry_run_2, ... (the next number that
+      # day). The profile brought up for dry runs selects it, so a dry run is never filed as a
+      # session; the host script's `start` and `dry-run` still switch either way.
+      - id: task_timer_dry_run
+        kind: docker
+        container:
+          <<: *task_timer_container
+          command: ["python3", "-u", "/task_timer.py", "--out", "/task_times", "--dry-run"]
         publishes: []
         subscribes: []
       # No mock: nothing in the graph consumes it.

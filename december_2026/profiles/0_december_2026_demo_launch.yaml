@@ -95,7 +95,9 @@ selections:
   # How long each task and each of its phases took: a folder per day,
   # /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/task_times.txt
   # (the manifest's task_timer node says what else it writes and how to summarise it).
-  task_timer: task_timer_docker
+  # This profile is for the official dry runs: each start of it records the day's next
+  # dry_run_<n> (the dev profile records session_<n>).
+  task_timer: task_timer_dry_run
   # The six GMSL fisheyes (see gen_1_5_full.yaml), gmsl:0.5.3 pinned by digest.
   fisheye_front_left: tevs_gmsl_pinned
   fisheye_front_right: tevs_gmsl_pinned

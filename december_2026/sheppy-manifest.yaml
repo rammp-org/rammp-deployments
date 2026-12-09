@@ -694,6 +694,55 @@ nodes:
         subscribes: []
       # No mock: nothing in the graph consumes it.
 
+  - name: task_timer
+    description: Times every engine's runs — how long each task and each of its phases took
+    select: single
+    # scripts/task_timer.py, run from this checkout (its docstring says how a run and a phase are
+    # timed). It only listens, to small messages: each engine's /<engine>/status and its
+    # execute_action status and feedback topics, found in the graph, so an engine added to a
+    # profile is timed with no change here. No camera topic: 3% of one core and 44 MB on snorlax,
+    # 2026-12-08, with eleven engines up.
+    # A folder per day, /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/ (the date a run
+    # started), and under it a folder per session: every start of this node is a new one,
+    # recording, named dry_run_1, dry_run_2, ... (the next number that day). On the host,
+    # scripts/task_timer.sh starts a new session, labels and renames sessions, stops the
+    # recording, and runs this same container when no profile has:
+    #   scripts/task_timer.sh start dry_run_2      (then: stop | label | rename | status | summary)
+    # Three files there, each run appended to them as it ends:
+    # task_times.txt (for reading: a line per task, its phases under it), task_times.csv (a row
+    # per task) and task_phases.csv (a row per phase). Also logged (`sheppy logs task_timer`).
+    # Per-task and per-phase means, on the host:
+    #   python3 scripts/task_timer.py summary /home/snorlax/daily/data/task_times/<YYYY-MM-DD>
+    # (a label's folder for that session; the task_times folder itself for every day together).
+    # The same from a bag the recorder node made (either alternative keeps the topics). The
+    # phases need rammp_orchestrator_interfaces, which this node's image has and the host's ROS 2
+    # does not (there: tasks only):
+    #   python3 scripts/task_timer.py bag /home/snorlax/rammp_bags/force/<start>
+    alternatives:
+      # The image is rammp-tools' foxglove, as the recorder: a rammp-base image, which has rclpy
+      # and the message packages the script needs (the engines' action type among them). It runs
+      # as the image's user, so the folder needs no setup (docker creates it).
+      - id: task_timer_docker
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3
+          network_mode: host
+          ipc: host
+          volumes:
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ../scripts/task_timer.py:/task_timer.py:ro
+            - /home/snorlax/daily/data/task_times:/task_times
+            # The host's time zone, so start times in the files are local (the image's is UTC).
+            - /etc/localtime:/etc/localtime:ro
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          # -u: each row reaches `sheppy logs` as it is written.
+          command: ["python3", "-u", "/task_timer.py", "--out", "/task_times"]
+        publishes: []
+        subscribes: []
+      # No mock: nothing in the graph consumes it.
+
   - name: arm
     description: Kinova Gen3 7-DoF on a 2F-85 gripper
     select: single

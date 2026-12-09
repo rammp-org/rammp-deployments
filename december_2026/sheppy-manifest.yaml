@@ -702,12 +702,12 @@ nodes:
     # execute_action status and feedback topics, found in the graph, so an engine added to a
     # profile is timed with no change here. No camera topic: 3% of one core and 44 MB on snorlax,
     # 2026-12-08, with eleven engines up.
-    # A folder per day, /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/ (the date a run
-    # started), and under it a folder per session: every start of this node is a new one,
-    # recording, named dry_run_1, dry_run_2, ... (the next number that day). On the host,
-    # scripts/task_timer.sh starts a new session, labels and renames sessions, stops the
-    # recording, and runs this same container when no profile has:
-    #   scripts/task_timer.sh start dry_run_2      (then: stop | label | rename | status | summary)
+    # A folder per day, /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/ (the day a session
+    # began), and under it a folder per session: every start of this node is a new one,
+    # recording, named session_1, session_2, ... (the next number that day). On the host,
+    # scripts/task_timer.sh starts a new session or an official dry run (dry_run_<n>), labels
+    # and renames sessions, stops the recording, and runs this same container when no profile has:
+    #   scripts/task_timer.sh dry-run      (then: start | stop | label | rename | status | summary)
     # Three files there, each run appended to them as it ends:
     # task_times.txt (for reading: a line per task, its phases under it), task_times.csv (a row
     # per task) and task_phases.csv (a row per phase). Also logged (`sheppy logs task_timer`).

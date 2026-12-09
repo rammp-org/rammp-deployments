@@ -120,6 +120,74 @@ def test_two_copies_of_an_engine_do_not_make_a_run_a_second():
     assert "2 copies of place_container were running: may be wrong" in run.text()
 
 
+def test_a_stuck_copy_running_another_action_does_not_split_the_run():
+    """One copy stuck executing retrieve, the other running a real place_here from 10 s."""
+    times = timer.TaskTimes()
+    times.set_copies("place_container", 2)
+    times.on_status("place_container", "idle", "", 9.0, WALL)
+    times.on_goal_status("place_container", [(GOAL, timer.EXECUTING)])
+    done = []
+    for second in range(10, 30):
+        now = float(second)
+        done += times.on_status("place_container", "executing", "place_here", now, WALL)
+        done += times.on_status(
+            "place_container", "executing", "retrieve", now + 0.3, WALL
+        )
+        done += times.tick(now + 0.5)
+    assert done == []  # not a run a second
+    times.on_status("place_container", "idle", "", 30.0, WALL)
+    times.on_status("place_container", "executing", "retrieve", 30.3, WALL)
+    (run,) = times.on_goal_status("place_container", [(GOAL, 4)])
+    assert (run.action, run.row()["duration_s"], run.copies) == (
+        "place_here",
+        "20.0",
+        2,
+    )
+
+
+def test_runs_while_two_copies_are_up_are_kept_out_of_the_csvs(tmp_path):
+    times = timer.TaskTimes()
+    times.set_copies("place_container", 2)
+    times.on_status("place_container", "idle", "", 9.0, WALL)
+    times.on_goal_status("place_container", [(GOAL, timer.EXECUTING)])
+    times.on_status("place_container", "executing", "place_here", 10.0, WALL)
+    times.on_goal_status("place_container", [(GOAL, 4)])
+    (first,) = times.on_status("place_container", "idle", "", 20.0, WALL)
+    # The stuck copy's next "executing" opens a run at once, which takes in the next real goal.
+    times.on_status("place_container", "executing", "place_here", 20.5, WALL)
+    times.on_goal_status("place_container", [(OTHER_GOAL, timer.EXECUTING)])
+    times.on_status("place_container", "executing", "place_here", 30.0, WALL)
+    times.on_status("place_container", "idle", "", 40.0, WALL)
+    (second,) = times.on_goal_status("place_container", [(OTHER_GOAL, 4)])
+    assert (
+        second.row()["duration_s"] == "19.5"
+    )  # the real goal took 10 s: wrong, so flagged
+    assert (first.copies, second.copies) == (2, 2)
+    for run in (first, second):
+        timer.write_run(tmp_path, run, "s")
+    folder = tmp_path / "2026-12-08" / "s"
+    assert sorted(p.name for p in folder.iterdir()) == [
+        timer.TEXT_NAME,
+        timer.FLAGGED_NAME,
+    ]
+    flagged = (folder / timer.FLAGGED_NAME).read_text().splitlines()
+    assert flagged[0] == ",".join(timer.FLAGGED_FIELDS)
+    assert [line.rsplit(",", 2)[1:] for line in flagged[1:]] == [["succeeded", "2"]] * 2
+    assert (folder / timer.TEXT_NAME).read_text().count("may be wrong") == 2
+    timer.write_run(
+        tmp_path, fed(), "s"
+    )  # one copy: in the CSVs and the summary as ever
+    assert timer.summary(folder).splitlines()[1].split()[3:5] == ["1", "1"]
+
+
+def test_a_bags_publishers_are_counted_from_its_metadata():
+    humble = "- history: 3\n  depth: 0\n  reliability: 1\n- history: 3\n  depth: 0\n"
+    assert timer.publishers_offered(humble) == 2
+    assert timer.publishers_offered("- history: 1\n") == 1
+    assert timer.publishers_offered("") == 0
+    assert timer.publishers_offered([object(), object(), object()]) == 3
+
+
 def test_an_idle_blip_does_not_split_a_run():
     times = started()
     times.on_progress("microwave", "pull", "", 12.0)

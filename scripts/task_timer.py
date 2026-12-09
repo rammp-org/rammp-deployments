@@ -32,12 +32,16 @@ Three files there, a run appended to each as it ends:
     task_times.txt     for reading: a line per task, its phases under it
     task_times.csv     a row per task  (start, engine, action, duration_s, paused_s, outcome)
     task_phases.csv    a row per phase (task_start, engine, action, phase, start_s, duration_s, message)
+A run timed while two copies of its engine were up (two publishers of its status) may be
+wrong: task_times.txt flags it, and its rows go to task_times_flagged.csv (with a copies
+column) and task_phases_flagged.csv instead of the two above, so `summary` leaves it out.
 
 `bag` times the runs in a rosbag the same way, on the bag's own timestamps: any bag with
 those topics of each engine, which both of the manifest's recorder alternatives keep. It
 needs a sourced ROS 2 (rosbag2_py), and rammp_orchestrator_interfaces for the phases: the
 manifest's task_timer image has both; without the interfaces it times the tasks only. A
 run cut off by either end of the bag is skipped. Without --out it prints the readable text.
+It warns of an engine whose status had more than one publisher: two copies up, or a restart.
 
 `summary` needs no ROS: plain Python on the CSVs in the folder it is given and under it (a
 label's folder, a day's, or the folder of days).
@@ -69,6 +73,10 @@ PHASE_FIELDS = (
 CSV_NAME = "task_times.csv"
 PHASES_NAME = "task_phases.csv"
 TEXT_NAME = "task_times.txt"
+# A run timed while two copies of its engine were up: kept out of the two CSVs above.
+FLAGGED_NAME = "task_times_flagged.csv"
+FLAGGED_PHASES_NAME = "task_phases_flagged.csv"
+FLAGGED_FIELDS = (*FIELDS, "copies")
 LABEL_NAME = "label"
 RECORDING_NAME = "recording"
 DEFAULT_LABEL = "dry_run_"
@@ -232,13 +240,11 @@ class TaskTimes:
             return done
         if state not in ("executing", "paused") or engine not in self._seen_idle:
             return done
-        new_goal = run is not None and run.goal_id not in (
-            None,
-            self._active_goal.get(engine),
-        )
-        if run is not None and (
-            run.action != action or (run.idle_since is not None and new_goal)
-        ):
+        if run is not None and run.action != action and self._copies.get(engine, 1) > 1:
+            # Two copies up: the other's action, not the next run. Taken as the next run, a
+            # stuck copy's every status would end one run and begin another.
+            return done
+        if run is not None and run.action != action:
             # the next run, back to back: no idle long enough between
             self._end(run, run.idle_since if run.idle_since is not None else now, now)
             done.append(self._runs.pop(engine))
@@ -414,12 +420,24 @@ def recording(out_dir: Path) -> bool:
 
 def write_run(out_dir: Path, run: Run, label: str = "") -> None:
     """Append a finished run to the three files of the day it started (its local date), in
-    the label's folder under it when there is a label."""
+    the label's folder under it when there is a label.
+
+    A run timed while more than one copy of its engine was up may be wrong (another copy's
+    status can start or end it): its rows go to task_times_flagged.csv and
+    task_phases_flagged.csv instead, out of the summary, and task_times.txt says so.
+    """
     out_dir = out_dir / f"{run.start_wall:%Y-%m-%d}" / label
     out_dir.mkdir(parents=True, exist_ok=True)
-    append_row(out_dir / CSV_NAME, run.row())
-    for row in run.phase_rows():
-        append_row(out_dir / PHASES_NAME, row, PHASE_FIELDS)
+    if run.copies > 1:
+        append_row(
+            out_dir / FLAGGED_NAME, {**run.row(), "copies": run.copies}, FLAGGED_FIELDS
+        )
+        for row in run.phase_rows():
+            append_row(out_dir / FLAGGED_PHASES_NAME, row, PHASE_FIELDS)
+    else:
+        append_row(out_dir / CSV_NAME, run.row())
+        for row in run.phase_rows():
+            append_row(out_dir / PHASES_NAME, row, PHASE_FIELDS)
     with (out_dir / TEXT_NAME).open("a") as f:
         f.write(run.text())
 
@@ -487,6 +505,16 @@ def engines_in(topics: dict[str, str]) -> dict[str, str]:
     return found
 
 
+def publishers_offered(offered_qos_profiles) -> int:
+    """How many publishers a bag's metadata saw on a topic: one QoS profile each. Humble
+    keeps them as one YAML list in a string, later releases as a list."""
+    if isinstance(offered_qos_profiles, str):
+        return sum(
+            1 for line in offered_qos_profiles.splitlines() if line.startswith("- ")
+        )
+    return len(offered_qos_profiles or [])
+
+
 def feedback_message():
     """The engines' action feedback type, or None where rammp_orchestrator_interfaces is not installed."""
     try:
@@ -522,6 +550,20 @@ def time_bag(bag: Path) -> tuple[list[Run], list[Run], bool]:
         engines = {t: e for t, e in engines.items() if not t.endswith(FEEDBACK_SUFFIX)}
     reader.set_filter(rosbag2_py.StorageFilter(topics=list(engines)))
     times = TaskTimes()
+    # The metadata counts publishers over the whole bag, not at once: an engine restarted
+    # mid-bag counts twice, as two copies up together would. So a warning, not a flag (a
+    # flagged run is kept out of the CSVs).
+    for info in reader.get_metadata().topics_with_message_count:
+        topic = info.topic_metadata
+        engine = engines.get(topic.name)
+        if engine is not None and topic.name == f"/{engine}/status":
+            copies = publishers_offered(topic.offered_qos_profiles)
+            if copies > 1:
+                print(
+                    f"{bag}: {copies} publishers of {topic.name} over the bag (two copies"
+                    f" up, or {engine} restarted): check {engine}'s runs",
+                    file=sys.stderr,
+                )
     runs: list[Run] = []
     now = 0.0
     while reader.has_next():

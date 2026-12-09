@@ -324,7 +324,8 @@ def test_demo_launch_dev_runs_the_development_image(name):
     assert alt(name, development).get("params") == alt(name, pinned).get("params")
 
 
-def test_demo_launch_dev_differs_only_in_record_bag_and_development_images():
+def test_demo_launch_dev_differs_only_in_record_bag_development_images_and_timer():
+    # task_timer: the demo launch records official dry runs, the dev profile sessions.
     def rest(profile: dict) -> dict:
         overrides = {
             node: {k: v for k, v in params.items() if k != "record_bag"}
@@ -332,7 +333,9 @@ def test_demo_launch_dev_differs_only_in_record_bag_and_development_images():
         }
         return {
             "selections": {
-                n: a for n, a in profile["selections"].items() if n not in DEV_IMAGES
+                n: a
+                for n, a in profile["selections"].items()
+                if n not in DEV_IMAGES and n != "task_timer"
             },
             "overrides": {n: p for n, p in overrides.items() if p},
         }

@@ -44,10 +44,10 @@ mounts:
     # 0.8 deg. The design mounts (rail_tail_balanced.yaml) sit ~0.62 m further back; not used.
     # Replaces the 2026-12-03 trial solve (#244), which was placed by a rigid fit to the design mounts.
     # Moved with arm_mount 2026-12-08 (world.yaml: x -0.5242, y +0.0623), since they were placed through
-    # it; rotations kept. That puts them within 0.05-0.14 m in x of #244's design-fit placement. Before: front_left
-    # [0.707885, 0.276829, 0.498833], front_right [0.528685, -0.297453, 0.470738], side_left [0.320030,
-    # 0.264905, 0.451455], side_right [0.330467, -0.381567, 0.458252], rear_left [0.201188, 0.223098,
-    # 0.415867], rear_right [0.234301, -0.337484, 0.424312].
+    # it; rotations kept. That puts them within 0.05-0.14 m in x of #244's design-fit placement.
+    # Before: front_left [0.707885, 0.276829, 0.498833], front_right [0.528685, -0.297453, 0.470738],
+    # side_left [0.320030, 0.264905, 0.451455], side_right [0.330467, -0.381567, 0.458252],
+    # rear_left [0.201188, 0.223098, 0.415867], rear_right [0.234301, -0.337484, 0.424312].
     fisheye_front_left:
       parent: base_link
       child: fisheye_front_left

@@ -325,7 +325,8 @@ def next_label(out_dir: Path, day: str) -> str:
     taken = [
         int(match.group(1))
         for folder in (out_dir / day).glob(f"{DEFAULT_LABEL}*")
-        if folder.is_dir() and (match := re.fullmatch(rf"{DEFAULT_LABEL}(\d+)", folder.name))
+        if folder.is_dir()
+        and (match := re.fullmatch(rf"{DEFAULT_LABEL}(\d+)", folder.name))
     ]
     return f"{DEFAULT_LABEL}{max(taken, default=0) + 1}"
 
@@ -623,7 +624,9 @@ def main(argv: list[str]) -> int:
         return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--label", default="", help=f"this session's label (default: the next {DEFAULT_LABEL}<n>)"
+        "--label",
+        default="",
+        help=f"this session's label (default: the next {DEFAULT_LABEL}<n>)",
     )
     parser.add_argument(
         "--out", type=Path, required=True, help="directory for the day folders"

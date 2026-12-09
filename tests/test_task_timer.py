@@ -494,6 +494,14 @@ def test_the_host_script_labels_sessions_as_the_timer_does(tmp_path):
     for args in (("help",), ("--help",), ("-h",), ()):
         shown = run(*args)
         assert shown.returncode == 0 and shown.stdout.startswith("Usage: task_timer.sh")
-        for command in ("start", "stop", "label", "rename", "status", "summary", "help"):
+        for command in (
+            "start",
+            "stop",
+            "label",
+            "rename",
+            "status",
+            "summary",
+            "help",
+        ):
             assert f"\n  {command}" in shown.stdout
     assert "Unknown command 'bogus'" in run("bogus").stderr

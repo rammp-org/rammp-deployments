@@ -782,6 +782,12 @@ nodes:
           arbitration_mode: disabled
           estop_clear_max_age_s: 1.0
           expect_gripper: true
+          # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
+          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joint 6 at 8 for the microwave
+          # close's push (its close_contact_thresholds). The driver refuses a request with a
+          # value over this, and the task then runs on the default profile. Read-only: takes
+          # effect on an arm restart.
+          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 7.0, 8.0, 7.0]
         publishes:
           - /joint_states
           - /ee_state
@@ -838,6 +844,12 @@ nodes:
           arbitration_mode: disabled
           estop_clear_max_age_s: 1.0
           expect_gripper: true
+          # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
+          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joint 6 at 8 for the microwave
+          # close's push (its close_contact_thresholds). The driver refuses a request with a
+          # value over this, and the task then runs on the default profile. Read-only: takes
+          # effect on an arm restart.
+          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 7.0, 8.0, 7.0]
           # enforce | observe | off (the driver's default is enforce). observe logs a contact and
           # never stops the arm: the microwave door pull trips the default thresholds, and the
           # demos run every kitchen task on this arm. Read-only, so it changes only with a

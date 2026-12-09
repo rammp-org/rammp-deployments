@@ -86,6 +86,11 @@ OUTCOMES = {4: "succeeded", 5: "canceled", 6: "aborted"}
 LOST_AFTER_S = 5.0
 # How long a finished run waits for its goal's outcome, which comes on another topic.
 OUTCOME_WAIT_S = 2.0
+# An "idle" ends a run only once no "executing" has contradicted it for this long (an engine
+# says its state every second), or once the run's goal has its outcome. Two copies of one
+# engine up at once share its status topic: one's "idle" between the other's "executing"
+# must not end, and restart, a run every second.
+IDLE_CONFIRM_S = 2.5
 # A run's first progress can come this long before the status that starts the run.
 EARLY_PROGRESS_S = 1.0
 # Time before a run's first phase is a "(start)" row only when it is at least this long.
@@ -123,6 +128,15 @@ class Run:
     outcome: str | None = None
     end: float | None = None  # monotonic; set once the engine is idle again
     phases: list[Phase] = field(default_factory=list)
+    idle_since: float | None = None  # an "idle" not yet confirmed (IDLE_CONFIRM_S)
+    ended_seen: float = (
+        0.0  # when the end was known: the outcome is waited for from here
+    )
+    copies: int = (
+        1  # the most copies of the engine up (status publishers) during the run
+    )
+    # progress that came during an unconfirmed idle: the run's if it goes on, else the next's
+    held: list[tuple[str, str, float]] = field(default_factory=list)
 
     def row(self) -> dict:
         return {
@@ -158,6 +172,11 @@ class Run:
         lines = [
             f"{self.start_wall:%Y-%m-%d %H:%M:%S}  {self.engine} / {self.action}:"
             f" {fmt(duration)}, {self.outcome or 'unknown'}{paused}"
+            + (
+                f"  [{self.copies} copies of {self.engine} were running: may be wrong]"
+                if self.copies > 1
+                else ""
+            )
         ]
         for row in self.phase_rows():
             took = fmt(float(row["duration_s"]))
@@ -179,6 +198,15 @@ class TaskTimes:
         self._active_goal: dict[str, bytes] = {}
         # engine -> (phase, message, when): progress that came with no run under way
         self._early: dict[str, tuple[str, str, float]] = {}
+        # engine -> how many copies of it are up (its status topic's publishers), when known
+        self._copies: dict[str, int] = {}
+
+    def set_copies(self, engine: str, copies: int) -> None:
+        """How many copies of the engine are up now: a run that saw more than one is flagged."""
+        self._copies[engine] = copies
+        run = self._runs.get(engine)
+        if run is not None and run.end is None:
+            run.copies = max(run.copies, copies)
 
     def on_status(
         self, engine: str, state: str, action: str, now: float, wall: datetime
@@ -196,25 +224,38 @@ class TaskTimes:
         if state == "idle":
             self._seen_idle.add(engine)
             if run is not None:
-                self._end(run, now)
-                if (
-                    run.outcome is not None
-                ):  # else it waits for it: on_goal_status, tick
+                if run.idle_since is None:
+                    run.idle_since = now
+                if run.outcome is not None:  # its goal is over: the idle is the end
+                    self._end(run, run.idle_since, now)
                     done.append(self._runs.pop(engine))
             return done
         if state not in ("executing", "paused") or engine not in self._seen_idle:
             return done
-        if run is not None and run.action != action:
-            # back to back, no idle seen between
-            self._end(run, now)
+        new_goal = run is not None and run.goal_id not in (
+            None,
+            self._active_goal.get(engine),
+        )
+        if run is not None and (
+            run.action != action or (run.idle_since is not None and new_goal)
+        ):
+            # the next run, back to back: no idle long enough between
+            self._end(run, run.idle_since if run.idle_since is not None else now, now)
             done.append(self._runs.pop(engine))
             run = None
         if run is None:
             run = self._runs[engine] = Run(engine, action, wall, now, now)
             run.goal_id = self._active_goal.get(engine)
+            run.copies = self._copies.get(engine, 1)
             phase, message, when = self._early.pop(engine, ("", "", now))
             if phase and now - when <= EARLY_PROGRESS_S:
                 run.phases.append(Phase(phase, message, now))
+        run.idle_since = (
+            None  # still running: an idle since was another copy's, or a blip
+        )
+        for held in run.held:
+            self._add_phase(run, *held)
+        run.held.clear()
         run.last_seen = now
         if state == "paused" and run.paused_since is None:
             run.paused_since = now
@@ -228,7 +269,13 @@ class TaskTimes:
         run = self._runs.get(engine)
         if run is None or run.end is not None:
             self._early[engine] = (phase, message, now)
-            return
+        elif run.idle_since is not None:
+            run.held.append((phase, message, now))
+        else:
+            self._add_phase(run, phase, message, now)
+
+    @staticmethod
+    def _add_phase(run: Run, phase: str, message: str, now: float) -> None:
         if run.phases and run.phases[-1].name == phase:
             return
         if run.phases:
@@ -248,37 +295,59 @@ class TaskTimes:
                     del self._active_goal[engine]
                 if run is not None and goal_id == run.goal_id:
                     run.outcome = OUTCOMES[status]
-        if run is None:
+        if run is None or run.outcome is None:
             return []
-        if run.end is not None and run.outcome is not None:
+        if run.end is None and run.idle_since is not None:
+            self._end(run, run.idle_since, run.idle_since)
+        if run.end is not None:
             return [self._runs.pop(engine)]
         return []
 
     def tick(self, now: float) -> list[Run]:
-        """Call regularly: gives up waiting on outcomes, and ends the runs of engines that went away."""
+        """Call regularly: confirms idles, gives up waiting on outcomes, and ends the runs of
+        engines that went away."""
         done = []
         for engine, run in list(self._runs.items()):
-            if run.end is None and now - run.last_seen > LOST_AFTER_S:
-                self._end(run, run.last_seen)
+            if run.end is None and run.idle_since is not None:
+                if now - run.idle_since >= IDLE_CONFIRM_S:
+                    self._end(run, run.idle_since, run.idle_since + IDLE_CONFIRM_S)
+            elif run.end is None and now - run.last_seen > LOST_AFTER_S:
+                self._end(run, run.last_seen, now)
                 run.outcome = run.outcome or "engine_lost"
                 self._seen_idle.discard(engine)
                 done.append(self._runs.pop(engine))
-            elif run.end is not None and now - run.end > OUTCOME_WAIT_S:
+                continue
+            if run.end is not None and now - run.ended_seen > OUTCOME_WAIT_S:
                 done.append(self._runs.pop(engine))
         return done
 
     def unfinished(self) -> list[Run]:
         """The runs still under way: what a bag that ends mid-run leaves behind."""
-        return [run for run in self._runs.values() if run.end is None]
+        return [
+            r for r in self._runs.values() if r.end is None and r.idle_since is None
+        ]
 
-    @staticmethod
-    def _end(run: Run, now: float) -> None:
+    def finish(self) -> list[Run]:
+        """At the end of a bag: every run that ended, or had gone idle, with what it has."""
+        done = []
+        for engine, run in list(self._runs.items()):
+            if run.end is None and run.idle_since is not None:
+                self._end(run, run.idle_since, run.idle_since)
+            if run.end is not None:
+                done.append(self._runs.pop(engine))
+        return done
+
+    def _end(self, run: Run, at: float, now: float) -> None:
+        if run.held:  # progress after the end: the next run's, if it comes soon
+            self._early[run.engine] = run.held[-1]
+            run.held.clear()
         if run.paused_since is not None:
-            run.paused_s += now - run.paused_since
+            run.paused_s += max(0.0, at - run.paused_since)
             run.paused_since = None
-        run.end = now
+        run.end = at
+        run.ended_seen = now
         if run.phases:
-            run.phases[-1].end = now
+            run.phases[-1].end = at
 
 
 def parse_status(data: str) -> tuple[str, str] | None:
@@ -475,9 +544,7 @@ def time_bag(bag: Path) -> tuple[list[Run], list[Run], bool]:
                 runs += times.on_status(engine, *parsed, now, wall)
         runs += times.tick(now)
     unfinished = times.unfinished()
-    runs += times.tick(
-        now + OUTCOME_WAIT_S + 0.1
-    )  # ended, their outcome not in the bag
+    runs += times.finish()  # ended, their outcome not in the bag
     runs = sorted(
         (run for run in runs if run.end is not None), key=lambda run: run.start
     )
@@ -595,7 +662,19 @@ def watch(out_dir: Path, ros_args: list[str]) -> None:
                     QoSProfile(depth=50, reliability=ReliabilityPolicy.BEST_EFFORT),
                 )
             log.info(f"timing {engine}")
+        for engine in watched:
+            copies = node.count_publishers(f"/{engine}/status")
+            if copies > 1 and copies != copies_seen.get(engine):
+                log.warning(
+                    f"{copies} copies of {engine} are up (its status has {copies} publishers):"
+                    " its times are flagged until one is stopped"
+                )
+            elif copies <= 1 < copies_seen.get(engine, 1):
+                log.info(f"one copy of {engine} again")
+            copies_seen[engine] = copies
+            times.set_copies(engine, max(copies, 1))
 
+    copies_seen: dict[str, int] = {}
     node.create_timer(2.0, discover)
     node.create_timer(0.5, lambda: write(times.tick(time.monotonic())))
     log.info(

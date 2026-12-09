@@ -38,6 +38,8 @@ copies: a link out of this directory does not resolve inside them.
 - `transforms/`: `cameras.yaml` is calibrated on this chair (2026-11-18), both cameras.
   `world.yaml`'s `base_link -> arm_mount` is fitted to the scene camera's depth against the
   wheel odometry (2026-12-08), not measured; the fisheyes placed through the arm move with it.
+  `ui.yaml` is a UI-only trim: `scene_camera_ui`, the scene camera at its pre-#300 pose, which
+  RammpUI places the scene depth at. Delete it once the cameras are re-solved together.
 
 ## Not done yet
 

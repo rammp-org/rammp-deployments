@@ -1,0 +1,19 @@
+# HACK, UI only: the pose RammpUI places the scene camera's depth and colour at. Only the
+# ui_bridge image reads this frame (sheppy-manifest.yaml: scene_camera_tf_frame); the planner,
+# odometry, perception and fisheyes keep the real scene_camera.
+#
+# It is the scene camera as aligned to the wrist camera on 2026-12-02 (#226), before #300 turned
+# scene_camera 4.7 deg about arm_mount's z for the odometry fit. With #300's pose the two cameras'
+# depth disagree by ~40-45 mm along the scene camera's rays in RammpUI; with this one ~24 mm, and
+# the arm's flange (FK) projects onto its image within a few px instead of ~25 px off.
+#
+# Delete this file, and set scene_camera_tf_frame back to "scene_camera", once arm_mount ->
+# scene_camera and the wrist hand-eye are re-solved together: otherwise the UI is corrected twice.
+mounts:
+  ros__parameters:
+    transforms: [scene_camera_ui]
+    scene_camera_ui:
+      parent: arm_mount
+      child: scene_camera_ui
+      xyz: [0.1946, -0.6378, 0.3914]
+      quat_xyzw: [0.0215, 0.0612, 0.1964, 0.9784]

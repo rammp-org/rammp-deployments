@@ -1,0 +1,10 @@
+# The pose RammpUI places the scene camera at (sheppy-manifest.yaml: ui_bridge's
+# scene_camera_tf_frame). On flatbot it is the scene camera itself; gen_1_5's ui.yaml trims it.
+mounts:
+  ros__parameters:
+    transforms: [scene_camera_ui]
+    scene_camera_ui:
+      parent: scene_camera
+      child: scene_camera_ui
+      xyz: [0.0, 0.0, 0.0]
+      quat_xyzw: [0.0, 0.0, 0.0, 1.0]

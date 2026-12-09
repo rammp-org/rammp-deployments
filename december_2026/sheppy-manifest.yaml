@@ -1906,7 +1906,9 @@ nodes:
           # Kept set, not ui_bridge_node's new "" default (rammp-UI-bridge#12): camera_stream_node
           # reads this same param, sends the depth extrinsics here, and has no optical-frame
           # correction. ui_bridge_node treats a set value as a body-frame override, so it agrees.
-          scene_camera_tf_frame: "scene_camera"
+          # scene_camera_ui, not scene_camera: a UI-only trim of the scene camera's pose
+          # (config/robots/<robot>/transforms/ui.yaml; identity on flatbot). Temporary, see gen_1_5's.
+          scene_camera_tf_frame: "scene_camera_ui"
           engine_overlay_topic: "/engine_overlay/image_raw"
           # false: camera_stream_node (above) streams the camera and overlay to UE, so ui_bridge_node
           # subscribes to no camera topic. true would send every frame twice.

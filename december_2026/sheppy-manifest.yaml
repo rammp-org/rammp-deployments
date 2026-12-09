@@ -1818,9 +1818,12 @@ nodes:
       # of it. Needs the GStreamer packages headless_ui.sh install adds.
       # RAMMP_STREAM_ARGS passes it options (--no-control, --key; rammp-ui
       # README, "Streaming the UI to other devices").
+      # --fps 24: the same rate as t.MaxFPS, so keep the two equal. The
+      # streamer's default is 30, and at 30 it sent viewers 30 frames a second
+      # of a UI drawn at 24 (snorlax, 2026-12-08).
       - id: rammp_ui_bare_x
         kind: process
-        command: "cd /opt/rammp/ui/latest && RAMMP_ROTATE=left RAMMP_VULKAN_LOADER_DIR=/opt/rammp/ui/vulkan-loader RAMMP_STREAM=1 exec ./rammpui-x.sh '-ExecCmds=t.MaxFPS 24'"
+        command: "cd /opt/rammp/ui/latest && RAMMP_ROTATE=left RAMMP_VULKAN_LOADER_DIR=/opt/rammp/ui/vulkan-loader RAMMP_STREAM=1 RAMMP_STREAM_ARGS='--fps 24' exec ./rammpui-x.sh '-ExecCmds=t.MaxFPS 24'"
         publishes: []
         subscribes: []
       # No mock: not a ROS node, nothing in the graph consumes it.

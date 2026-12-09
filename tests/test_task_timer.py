@@ -81,9 +81,57 @@ def test_the_goal_may_be_executing_before_the_engine_says_so():
 def test_no_outcome_in_time_is_written_as_unknown():
     times = started()
     times.on_status("microwave", "idle", "", 30.0, WALL)
-    assert times.tick(30.0 + timer.OUTCOME_WAIT_S - 0.1) == []
-    (run,) = times.tick(30.0 + timer.OUTCOME_WAIT_S + 0.1)
+    waited = 30.0 + timer.IDLE_CONFIRM_S + timer.OUTCOME_WAIT_S
+    assert times.tick(30.0 + timer.IDLE_CONFIRM_S) == []  # the idle is confirmed
+    assert times.tick(waited - 0.1) == []
+    (run,) = times.tick(waited + 0.1)
     assert run.row()["outcome"] == "unknown"
+    assert (
+        run.row()["duration_s"] == "20.0"
+    )  # ended at the idle, not when it was confirmed
+
+
+def two_copies(goal_outcome=None):
+    """place_container up twice: one copy stuck executing, the other running a real place_here
+    from 10 s to 30 s, then idle; their statuses interleave every second."""
+    times = timer.TaskTimes()
+    times.set_copies("place_container", 2)
+    times.on_status("place_container", "idle", "", 9.0, WALL)
+    times.on_goal_status("place_container", [(GOAL, timer.EXECUTING)])
+    done = []
+    for second in range(10, 60):
+        now = float(second)
+        if goal_outcome is not None and second == 31:
+            done += times.on_goal_status("place_container", [(GOAL, goal_outcome)])
+        done += times.on_status("place_container", "executing", "place_here", now, WALL)
+        real = "executing" if second < 30 else "idle"
+        done += times.on_status("place_container", real, "place_here", now + 0.3, WALL)
+        done += times.tick(now + 0.5)
+    return done
+
+
+def test_two_copies_of_an_engine_do_not_make_a_run_a_second():
+    # Without the goal's outcome the idle is never confirmed: one run, still open.
+    assert two_copies() == []
+    # With it, the real run ends at its idle, flagged.
+    (run,) = two_copies(goal_outcome=4)
+    assert (run.row()["duration_s"], run.row()["outcome"]) == ("20.3", "succeeded")
+    assert run.copies == 2
+    assert "2 copies of place_container were running: may be wrong" in run.text()
+
+
+def test_an_idle_blip_does_not_split_a_run():
+    times = started()
+    times.on_progress("microwave", "pull", "", 12.0)
+    times.on_status("microwave", "idle", "", 15.0, WALL)
+    times.on_progress("microwave", "swing", "", 15.5)  # held: the run may not be over
+    assert times.tick(16.0) == []
+    times.on_status("microwave", "executing", "open", 16.2, WALL)  # it was not
+    times.on_status("microwave", "idle", "", 25.0, WALL)
+    (run,) = times.tick(40.0)
+    assert run.row()["duration_s"] == "15.0"
+    assert [r["phase"] for r in run.phase_rows()] == ["(start)", "pull", "swing"]
+    assert run.copies == 1 and "copies" not in run.text()
 
 
 def test_paused_time_is_counted_and_reported():

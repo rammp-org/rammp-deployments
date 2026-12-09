@@ -20,7 +20,8 @@
 # demo runs); keep the two in step.
 #
 # No engine writes a rosbag of its runs here (record_bag false below, for every selected engine
-# that has it). 0_december_2026_demo_launch_dev.yaml is this profile with them on, for development.
+# that has it). 0_december_2026_demo_launch_dev.yaml is this profile with them on, and with the
+# orchestrator, the UI bridge and the fridge hook on their development images, for development.
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui

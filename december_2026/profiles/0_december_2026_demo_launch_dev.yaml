@@ -1,5 +1,10 @@
 # 0_december_2026_demo_launch.yaml for development: the same nodes and settings, with every
-# engine's rosbag on (record_bag true below). Nothing else may differ: tests/test_daily.py
+# engine's rosbag on (record_bag true below), and the orchestrator, the UI bridge and the fridge
+# hook on the images their default branches publish (orchestrator :dev, ui_bridge :main,
+# fridge_hook_dev) instead of the pins, so a restart runs what was last merged. The other engines
+# already follow their default branches (the kitchen engines' :dev; feeding and drinking :latest).
+# fridge_peering_mode stays the build made on the robot: engines dev's image is an older version of
+# that engine (the manifest's node says why). Nothing else may differ: tests/test_daily.py
 # compares the two, so change both together. The rest of this header is that profile's.
 #
 # The December 2026 demo launch (snorlax, gen_1_5): profiles/gen_1_5_full.yaml with
@@ -41,7 +46,7 @@
 # The hook fridge's open and microwave_place's place load the arm past the
 # driver's stock contact thresholds (#275): expect the arm to stop there until
 # the engines raise them for their contact.
-description: December 2026 demo launch, development (rosbags on) — gen_1_5_full with every node but the engines pinned to a release
+description: December 2026 demo launch, development (rosbags on) — the demo launch with the orchestrator, UI bridge and engines on their development images
 selections:
   scene_camera: oak_d_pro_w_docker
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
@@ -60,13 +65,13 @@ selections:
   sam3: sam3_docker
   # The UI stack. The UI without the desktop (manifest: rammp_ui_bare_x).
   unreal_ui: rammp_ui_bare_x
-  ui_bridge: ui_bridge_pinned
-  orchestrator: orchestrator_pinned
-  # The fridge hook is pinned by digest. The other engines use development images.
+  ui_bridge: ui_bridge
+  orchestrator: orchestrator
+  # Every engine on its development image (fridge_peering_mode: see the header).
   box_opening: box_opening_dev
   # The tupperware grab (engines #140's hybrid route; its settings under overrides).
   grab_container: grab_container_dev
-  fridge: fridge_hook
+  fridge: fridge_hook_dev
   feeding: rammp_feeding_latest
   drinking: rammp_drinking_latest
   microwave: microwave_dev

@@ -225,32 +225,16 @@ def test_the_eating_engines_run_in_daily_and_gen_1_5_full():
     _profiles_running_the_eating_engines(),
     ids=lambda v: v if isinstance(v, str) else None,
 )
-def test_eating_engines_write_their_world_where_the_planner_reads(
-    profile, name, chosen
-):
-    # set_world takes a path the planner opens, and the planner mounts only the
-    # robot's config, at /config/robot: the world goes in its curobo/task_worlds.
-    # Checked on the alternative each profile selects (gen_1_5_full: the :latest
-    # ones, which take the pinned ones' container through its YAML anchor) against
-    # the planner that profile selects.
+def test_eating_engines_hand_the_planner_no_world_file(profile, name, chosen):
+    # Feeding and drinking send their boxes over /rammp_curobo/update_scene
+    # (planner.world_via update_scene, #271): no world folder mounted, no world
+    # paths in RAMMP_SET. Checked on the alternative each profile selects
+    # (gen_1_5_full: the :latest ones, which take the pinned ones' container
+    # through its YAML anchor).
     container = alt(name, chosen)["container"]
-    assert (
-        "./config/robots/current/curobo/task_worlds:/planner_worlds"
-        in container["volumes"]
-    )
-    sets = dict(
-        s.split("=", 1) for s in container["environment"]["RAMMP_SET"].split(",")
-    )
-    file = Path(sets["planner.world_file"])
-    assert file.parent == Path("/planner_worlds")
-    assert sets["planner.world_file_in_planner"] == (
-        f"/config/robot/curobo/task_worlds/{file.name}"
-    )
-    selections = yaml.safe_load(
-        (DECEMBER / "profiles" / f"{profile}.yaml").read_text()
-    )["selections"]
-    planner = alt("planner", selections["planner"])["container"]
-    assert "./config/robots/current:/config/robot:ro" in planner["volumes"]
+    assert not [v for v in container["volumes"] if "task_worlds" in v]
+    sets = container["environment"].get("RAMMP_SET", "")
+    assert "planner.world_file" not in sets
 
 
 def test_every_robot_has_a_task_worlds_folder():
@@ -297,7 +281,7 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    assert len(values) == 10
+    assert len(values) == 11
     assert not any(values.values())
 
 
@@ -321,14 +305,35 @@ def test_demo_launch_records_no_bags_and_its_dev_profile_records_them():
         assert dev["overrides"][name]["record_bag"] is True
 
 
-def test_demo_launch_dev_differs_only_in_record_bag():
+# The nodes the dev profile runs from their default branch's image where the demo pins one:
+# node -> (the demo's pinned alternative, the dev profile's development one).
+DEV_IMAGES = {
+    "orchestrator": ("orchestrator_pinned", "orchestrator"),
+    "ui_bridge": ("ui_bridge_pinned", "ui_bridge"),
+    "fridge": ("fridge_hook", "fridge_hook_dev"),
+}
+
+
+@pytest.mark.parametrize("name", DEV_IMAGES)
+def test_demo_launch_dev_runs_the_development_image(name):
+    pinned, development = DEV_IMAGES[name]
+    assert _profile(DEMO)["selections"][name] == pinned
+    assert _profile(DEMO_DEV)["selections"][name] == development
+    assert alt(name, development)["container"]["pull_policy"] == "prefer_latest"
+    # Only the image differs: the same parameters, so the profiles' overrides mean the same.
+    assert alt(name, development).get("params") == alt(name, pinned).get("params")
+
+
+def test_demo_launch_dev_differs_only_in_record_bag_and_development_images():
     def rest(profile: dict) -> dict:
         overrides = {
             node: {k: v for k, v in params.items() if k != "record_bag"}
             for node, params in profile["overrides"].items()
         }
         return {
-            "selections": profile["selections"],
+            "selections": {
+                n: a for n, a in profile["selections"].items() if n not in DEV_IMAGES
+            },
             "overrides": {n: p for n, p in overrides.items() if p},
         }
 

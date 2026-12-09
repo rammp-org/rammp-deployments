@@ -5,18 +5,24 @@
 # arm_mount. These two links make it one tree: world -> odom -> base_link -> arm_mount.
 # world -> odom is identity, as on flatbot.
 #
-# base_link -> arm_mount is ESTIMATED from the chair's 3D scan (2026-11-17,
-# curobo/mebot_layers.yaml), not measured on the running robot:
-#   - base_link is taken as on flatbot, whose MIB and drive base gen_1_5 shares:
-#     odom3d's fit there (../../flatbot/transforms/world.yaml) put arm_mount
-#     where the Gen1.2 URDF's root puts it, to 5 mm in x. That root is 0.4858 m
-#     behind the drive axle, centred between the drive wheels (-0.0027 m), on
-#     the floor (the fit's z is height above the floor).
-#   - The scan puts arm_mount 0.1159 m ahead of the drive axle, 0.2844 m left of
-#     the drive wheels' centreline, and 0.5020 m above the ground.
-# So x 0.4858 + 0.1159, y 0.2844 - 0.0027, z 0.5020. arm_mount is taken level
-# with base_link (no rotation). Replace it with odom3d's fit, or a measurement,
-# on gen_1_5.
+# base_link -> arm_mount is FITTED to the scene camera's depth against the wheel odometry
+# (2026-12-08, the 2026-12-05_113842 kitchen bag), not measured on the robot. The scan
+# estimate it replaces was [0.6017, 0.2817, 0.5020]: base_link taken as on flatbot, 0.4858 m
+# behind the drive axle, and arm_mount 0.1159 m ahead of the axle (curobo/mebot_layers.yaml's
+# scan); it put every camera on the arm about half a metre ahead of the chair.
+#   - With the scene camera's pose in base_link free, static scenery lines up best across
+#     the bag's turns with the camera 0.524 m further back and 0.062 m further left (both
+#     halves of the bag on their own: 0.50-0.55 m; shallow, ~0.45-0.60 m), with the odometry's
+#     rotation as it reads (fitted yaw scale 1.00) and no time offset. The 2 cm nvblox map of
+#     the bag has 13 % fewer occupied voxels with it, and the walls stop doubling.
+#   - 0.524 m is close to the 0.4858 m flatbot's base_link sits behind its drive axle: on
+#     gen_1_5 base_link is likely at the drive axle, which puts arm_mount ~0.116 m ahead of it.
+#   - The scene camera hangs off arm_mount, so the fit moves arm_mount: the arm, the wrist
+#     camera and the fisheyes placed through the arm (cameras.yaml) move with it. z and the
+#     rotation are kept (the floor comes out within ~3 cm of z = 0 and ~2 deg of level).
+# The bag cannot tell this offset from one in arm_mount -> scene_camera; a bag with the arm
+# in the scene camera's view (2026-12-08) is to separate them. Replace it with that, or a
+# measurement.
 mounts:
   ros__parameters:
     transforms: [odom, arm_mount]
@@ -28,5 +34,5 @@ mounts:
     arm_mount:
       parent: base_link
       child: arm_mount
-      xyz: [0.6017, 0.2817, 0.5020]
+      xyz: [0.0775, 0.3440, 0.5020]
       quat_xyzw: [0.0, 0.0, 0.0, 1.0]

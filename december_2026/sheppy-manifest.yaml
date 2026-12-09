@@ -4502,6 +4502,19 @@ nodes:
           spot_step: 0.09
           spot_edge_margin: 0.03
           spot_clearance: 0.03
+          # The feeding table (no microwave seen; the kitchen counter keeps the 15 cm microwave gap): the container
+          # goes beside the fork holder, which RF-DETR reports as a "drink cup" -- preferred_offset (m, arm_mount axes)
+          # from its centre, so it follows the holder wherever the chair parks. Of the drink cups seen (the holder and a
+          # real cup), the one within 25 cm of where the holder was on gen_1_5 on 2026-12-08 (preferred_spot -
+          # preferred_offset = 0.548, 0.013); none: preferred_spot itself. Needs place_container with
+          # rammp-kitchen-capability-engines #169 (before it, a preferred_spot turns the microwave gap off).
+          preferred_spot: [0.494, -0.168]
+          preferred_next_to: "drink cup"
+          preferred_offset: [-0.054, -0.181]
+          preferred_next_to_radius: 0.25
+          preferred_next_to_min_score: 0.5
+          # The picture's reach (m from the arm's base axis) on the feeding table: the spot is ~0.52 m out.
+          preferred_reach: [0.45, 1.10]
           # The table's height at the chosen spot (a plane fitted to the depth around it) is raised by this (m): the
           # descent stops on contact, so erring high is safe.
           table_z_bias: 0.01

@@ -102,7 +102,8 @@ overrides:
     depth_topic: /scene_camera/depth/image_rect_raw
     depth_slop_s: 0.005
   box_opening:
-    # As in gen_1_5_full.yaml (the reasons are there).
+    # As in gen_1_5_full.yaml (the reasons are there), but for air_control: the demo keeps the manifest's
+    # "impedance" (every leg as flown) on purpose, until position control has flown in gen_1_5_full.
     allow_execute: true
     line_up: true
     wrist_first: false

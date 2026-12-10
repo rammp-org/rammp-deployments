@@ -1595,6 +1595,7 @@ nodes:
           image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-e9f72e550a4c4680c68807b2407920719935a79a
           network_mode: host
           ipc: host
+          runtime: nvidia
           user: "1000:1000"
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
@@ -2111,6 +2112,7 @@ nodes:
           runtime: nvidia              # JetPack exposes the GPU for TensorRT fork-holder & bowl detectors, NOT --gpus
           network_mode: host
           ipc: host
+          runtime: nvidia
           user: "1000:1000"
           # State across runs (patterns/storing-state-across-runs): local.yaml, the captured poses, the wrist camera's
           # measured mount, the scene camera's measured pose and latest reading. The run record beside it (only with
@@ -2360,6 +2362,7 @@ nodes:
           pull_policy: prefer_latest
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/fridge/lib/fridge/fridge_node"]
@@ -2522,6 +2525,7 @@ nodes:
           pull_policy: never
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/fridge/lib/fridge/fridge_node"]
@@ -2684,6 +2688,7 @@ nodes:
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:75afa5a94c8cefadee107ec2041f4d4df3149e06391a71179d5e4f7e327b95e6
           network_mode: host
           ipc: host
+          runtime: nvidia
           # Runs the same node as the image's CMD, without the launch file. sheppy
           # appends `--ros-args --params-file` to the command; with no command, those
           # args replace the CMD and the node never starts. Run the node's executable
@@ -3011,6 +3016,7 @@ nodes:
           pull_policy: prefer_latest
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/box_opening/lib/box_opening/box_opening_node"]
@@ -3252,6 +3258,10 @@ nodes:
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             # Every run's folder (run.jsonl, console.log, bag/), kept on the host's disk, across reboots.
             - /home/snorlax/daily/data/button_press:/button_press_data
+            # The button model's TensorRT engine, built once per robot and kept across restarts (button_engine_dir).
+            - /home/snorlax/daily/data/button_press_config:/config/button_press
+          # The GPU for the button model, through JetPack's NVIDIA runtime, not --gpus (as microwave_dev).
+          runtime: nvidia
         params:
           # false: every action is a dry run (detect, plan, gate; nothing moves) and its result says so.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
@@ -3275,9 +3285,13 @@ nodes:
           # progress line and how the run ended) and, record_bag, bag/ (a rosbag: cameras at bag_frame_hz, arm state,
           # WARN+ logs of every node, tf). "" = none.
           log_dir: /button_press_data
+          # The button model runs the TensorRT engine built into this directory (the volume above;
+          # `ros2 run button_press build_button_engine`, once per robot), else its weights on torch. "" = torch.
+          button_engine_dir: /config/button_press/engines
           # The pre-press spot is computed (straight in, fingertips 2 cm out); this moves it off the button's detected
-          # centre, x right / y up on the panel, mm: set it if a presses-0 run stops off centre (wrist camera mount).
-          prepress_aim_mm: [0.0, 0.0]
+          # centre, x right / y up on the panel, mm (wrist camera mount). gen_1_5: 7 right, 11 down, the engine's
+          # default; at [0, 0] the press landed high (12-10).
+          prepress_aim_mm: [7.0, -11.0]
           record_bag: *record_bags
           bag_frame_hz: 1.0
           # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
@@ -4031,6 +4045,7 @@ nodes:
           pull_policy: prefer_latest
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/microwave_grab/lib/microwave_grab/microwave_grab_node"]
@@ -4655,6 +4670,7 @@ nodes:
           pull_policy: never
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/fridge_peering_mode/lib/fridge_peering_mode/fridge_peering_mode_node"]

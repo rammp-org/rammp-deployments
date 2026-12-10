@@ -87,6 +87,9 @@ overrides:
     wrist_first: false
     line_up_far_m: 0.8
     speed_scale: 0.5
+    # The table line-up guide on the UI before the run (camera picture, the reach area in green); off
+    # by default, so without this the run falls back to the line-up with no picture.
+    ui_line_up_table: true
     # No captures or video, as in the demo launch (the reason is there).
     mission_frames: false
     video: false

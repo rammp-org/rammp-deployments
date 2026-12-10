@@ -134,3 +134,5 @@ overrides:
     record_bag: false
   button_press:
     record_bag: false
+    # No run folder per press (run.jsonl, console.log) at the demo; the dev profile keeps the manifest's.
+    log_dir: ""

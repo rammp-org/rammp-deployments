@@ -273,8 +273,9 @@ def test_no_engine_keeps_its_runs_in_tmp():
 
 def test_record_bags_switch_reaches_every_engine_that_records():
     text = (DECEMBER / "sheppy-manifest.yaml").read_text()
-    assert text.count("&record_bags true") == 1
-    off = yaml.safe_load(text.replace("&record_bags true", "&record_bags false"))
+    assert text.count("&record_bags false") == 1
+    assert "&record_bags true" not in text
+    off = yaml.safe_load(text)
     values = {
         a["id"]: a["params"]["record_bag"]
         for n in off["nodes"]

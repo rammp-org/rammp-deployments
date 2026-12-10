@@ -32,10 +32,10 @@
 # that was `${VAR:-default}` in the dojo is spelled out below.
 machines: []
 # Every kitchen engine's per-run rosbag, in one place: each engine's `record_bag` below takes this
-# value. false: no engine writes a bag (microwave_place, microwave_grab and place_container then keep
-# no record of a run at all: their run.json is written with the bag). For one engine only, override
-# its `record_bag` in a profile or in the TUI (`p`, then `space`).
-x-record-bags: &record_bags true
+# value. Off, so a profile that says nothing writes no bags (REVIEW_RULES R6: recordings only behind a
+# debug switch that defaults to off). To record, override `record_bag` in a profile (the dev demo
+# profile does, for every engine) or in the TUI (`p`, then `space`).
+x-record-bags: &record_bags false
 nodes:
   - name: scene_camera
     description: Orbbec Gemini 336L, scene view

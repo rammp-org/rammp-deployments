@@ -1,0 +1,567 @@
+#!/usr/bin/env python3
+"""Watch a test session from one node: how long every engine's tasks took, every engine's
+CPU and memory idle and busy, which software ran, and the chair's boards' firmware.
+
+    python3 /scripts/monitor.py --out /monitor     # the manifest's monitor node runs this
+    watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt
+    python3 scripts/monitor.py summary /home/snorlax/daily/data/monitor/<YYYY-MM-DD>/dry_run_2
+    python3 scripts/monitor.py next-label /home/snorlax/daily/data/monitor
+
+It moves nothing and commands nothing: it listens, reads, and asks the boards what they run.
+Four parts, each a ROS parameter of the node, all on by default (a profile's overrides turn one
+off):
+
+    timing       each engine's runs and their phases (scripts/task_timer.py says how)
+    engine_load  each engine container's CPU and memory, and its engine's state at the time,
+                 flagging an engine that is idle yet busy (scripts/engine_load.py says how);
+                 idle_cpu_limit (% of one core) and load_interval_s tune it
+    versions     every container's image (tag and exact build), and any /diagnostics value
+                 named like a version (firmware_version, fw_version, git_sha, ...): written
+                 at each session's start and whenever one changes
+    firmware     what the chair's boards (MIB, HMI, PACE) run: asked over UDP on the board
+                 network (board_net, a broadcast address) when the node starts and at each new
+                 session (scripts/firmware.py says how); with versions on, the boards are
+                 versions too, so a reflash between sessions is a "changed" row
+
+Engines are found in the graph (a /<engine>/status String next to a /<engine>/execute_action),
+so a new engine needs no change here; timing and engine_load share one subscription to its
+status.
+
+Sessions: every start of the node is a new one, labelled --label or else dry_run_<n>, one
+past the day's highest. <out>/label holds the label and <out>/recording "on" or "off"; the
+node makes both, writable by anyone, and scripts/monitor.sh sets them (start, stop, label)
+and renames sessions. Everything a session records goes in <out>/<YYYY-MM-DD>/<label>/ (the
+day's folder itself when the label file is emptied), and nothing is written while recording
+is off. Files there, by part:
+    timing       task_times.txt, task_times.csv, task_phases.csv
+    engine_load  engine_load.csv, idle_alerts.txt
+    versions     versions.txt (what is running now), versions.csv (each change, as it came)
+    firmware     firmware.json (each board's version, build time and more, as it answered)
+<out>/now.txt is rewritten every load interval, recording or not: the boards' firmware, and
+each engine's state, the task it is running and for how long, its CPU and memory.
+
+`summary` and `next-label` need no ROS.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import http.client
+import json
+import re
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import engine_load  # noqa: E402
+import firmware  # noqa: E402
+import task_timer  # noqa: E402
+
+LABEL_NAME = "label"
+RECORDING_NAME = "recording"
+NOW_NAME = "now.txt"
+DEFAULT_LABEL = "dry_run_"
+PARTS = ("timing", "engine_load", "versions", "firmware")
+
+STATUS_TOPIC = re.compile(r"^/([A-Za-z0-9_]+)/status$")
+
+# The container list is read at most this often for versions alone (engine_load reads it
+# every load interval, and versions uses that).
+VERSIONS_EVERY_S = 30.0
+# A /diagnostics value whose key matches this is a version.
+VERSION_KEY = re.compile(
+    r"version|firmware|(^|_)fw(_|$)|git_?(sha|hash|commit)|build_id", re.I
+)
+VERSION_FIELDS = ("time", "change", "kind", "name", "version")
+VERSIONS_CSV = "versions.csv"
+VERSIONS_TEXT = "versions.txt"
+
+
+# --- the session ------------------------------------------------------------------------------
+
+
+read_label_text = task_timer.read_label_text
+
+
+def read_label(out_dir: Path) -> str:
+    """The session label in <out>/label, as one safe folder name: "" when there is none."""
+    try:
+        return read_label_text((out_dir / LABEL_NAME).read_text(errors="replace"))
+    except OSError:
+        return ""
+
+
+def next_label(out_dir: Path, day: str) -> str:
+    """The default label of a new session: dry_run_<n>, one past the day's highest recorded.
+
+    Only a session that recorded something has a folder, so one that recorded nothing does
+    not use up its number. With engine_load, versions or firmware on, that is any session that
+    ran for a few seconds.
+    """
+    taken = [
+        int(match.group(1))
+        for folder in (out_dir / day).glob(f"{DEFAULT_LABEL}*")
+        if folder.is_dir()
+        and (match := re.fullmatch(rf"{DEFAULT_LABEL}(\d+)", folder.name))
+    ]
+    return f"{DEFAULT_LABEL}{max(taken, default=0) + 1}"
+
+
+def today() -> str:
+    return f"{datetime.now().astimezone():%Y-%m-%d}"
+
+
+def recording(out_dir: Path) -> bool:
+    """False only while <out>/recording says "off" (scripts/monitor.sh stop)."""
+    try:
+        return (out_dir / RECORDING_NAME).read_text(errors="replace").strip() != "off"
+    except OSError:
+        return True
+
+
+def start_session(out_dir: Path, label: str = "") -> str:
+    """A new session, recording: the label given, or the day's next dry_run_<n>."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    label = read_label_text(label) or next_label(out_dir, today())
+    (out_dir / LABEL_NAME).write_text(f"{label}\n")
+    (out_dir / RECORDING_NAME).write_text("on\n")
+    for control in (LABEL_NAME, RECORDING_NAME):
+        (out_dir / control).chmod(
+            0o666
+        )  # scripts/monitor.sh sets them, whoever runs this
+    return label
+
+
+# --- versions ---------------------------------------------------------------------------------
+
+
+def container_versions(
+    containers: list[engine_load.Container],
+) -> dict[tuple[str, str], str]:
+    """(kind, name) -> version, for every container: its image, and the exact build."""
+    found = {}
+    for c in containers:
+        build = c.image_id.removeprefix("sha256:")[:12]
+        found[("container", c.name)] = f"{c.image} ({build})" if build else c.image
+    return found
+
+
+def diagnostic_versions(statuses) -> dict[tuple[str, str], str]:
+    """(kind, name) -> version, for every /diagnostics value named like a version.
+
+    `statuses` are diagnostic_msgs/DiagnosticStatus, or anything with .name and .values
+    (each with .key and .value)."""
+    found = {}
+    for status in statuses:
+        for value in status.values:
+            if VERSION_KEY.search(value.key):
+                found[("diagnostics", f"{status.name} / {value.key}")] = value.value
+    return found
+
+
+class Versions:
+    """What is running, in; the changes to write, out. No ROS, no clock of its own."""
+
+    def __init__(self):
+        self.current: dict[tuple[str, str], str] = {}
+        self._written: dict[tuple[str, str], str] | None = None  # as of the last write
+        self._written_for: str | None = None  # the session it was written in
+
+    def update(self, kind: str, found: dict[tuple[str, str], str]) -> None:
+        """Every version of one kind ("container", "firmware", "diagnostics"), replacing that
+        kind's.
+
+        A diagnostics source that stops publishing keeps its last version: /diagnostics
+        repeats, and a gap between messages is not a change.
+        """
+        if kind in ("container", "firmware"):
+            self.current = {k: v for k, v in self.current.items() if k[0] != kind}
+        self.current.update(found)
+
+    def changes(self, session: str, wall: datetime) -> list[dict]:
+        """The rows to append since the last call: all of them ("start") in a new session."""
+        when = wall.isoformat(timespec="seconds")
+        if self._written is None or self._written_for != session:
+            rows = [
+                {"time": when, "change": "start", "kind": k, "name": n, "version": v}
+                for (k, n), v in sorted(self.current.items())
+            ]
+        else:
+            rows = []
+            for key in sorted(set(self._written) | set(self.current)):
+                old, new = self._written.get(key), self.current.get(key)
+                if old == new:
+                    continue
+                change = "up" if old is None else "gone" if new is None else "changed"
+                rows.append(
+                    {
+                        "time": when,
+                        "change": change,
+                        "kind": key[0],
+                        "name": key[1],
+                        "version": new if new is not None else old,
+                    }
+                )
+        self._written, self._written_for = dict(self.current), session
+        return rows
+
+    def text(self, wall: datetime) -> str:
+        lines = [f"{wall:%Y-%m-%d %H:%M:%S}  what was running"]
+        for kind in ("firmware", "container", "diagnostics"):
+            items = sorted((n, v) for (k, n), v in self.current.items() if k == kind)
+            if items:
+                lines.append("")
+                lines += [f"{n:<44} {v}" for n, v in items]
+        return "\n".join(lines) + "\n"
+
+
+def write_rows(path: Path, rows: list[dict], fields: tuple[str, ...]) -> None:
+    if not rows:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    new = not path.exists() or path.stat().st_size == 0
+    with path.open("a", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        if new:
+            writer.writeheader()
+        writer.writerows(rows)
+
+
+def write_replacing(path: Path, text: str) -> None:
+    """Written next to its name and renamed into place: a reader never sees half of it."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}")
+    tmp.write_text(text)
+    tmp.chmod(0o644)
+    tmp.replace(path)
+
+
+# --- summary ----------------------------------------------------------------------------------
+
+
+def summary(path: Path, idle_cpu_limit: float = engine_load.IDLE_CPU_LIMIT) -> str:
+    """Every part's summary of the folder (a session's, a day's, or the folder of days)."""
+    sections = []
+    for title, make in (
+        ("Tasks", lambda: task_timer.summary(path)),
+        ("Engine load", lambda: engine_load.summary(path, idle_cpu_limit)),
+    ):
+        try:
+            sections.append(f"{title}\n\n{make()}")
+        except SystemExit as nothing:
+            sections.append(f"{title}: {nothing}")
+    records = sorted(path.rglob(firmware.NAME)) if path.is_dir() else []
+    if records:
+        try:
+            boards = {b["ip"]: b for b in json.loads(records[-1].read_text())["boards"]}
+            sections.append(
+                f"Firmware ({records[-1].parent}, the latest)\n\n"
+                + "\n".join(
+                    f"{n:<44} {v}"
+                    for (_, n), v in firmware.board_versions(boards).items()
+                )
+            )
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            sections.append(f"Firmware: {records[-1]} unreadable ({e})")
+    texts = sorted(path.rglob(VERSIONS_TEXT)) if path.is_dir() else []
+    if texts:
+        sections.append(
+            f"Versions ({texts[-1].parent}, the latest)\n\n{texts[-1].read_text()}"
+        )
+    return "\n\n".join(sections).rstrip() + "\n"
+
+
+# --- the node ---------------------------------------------------------------------------------
+
+
+def watch(out_dir: Path, ros_args: list[str]) -> None:
+    import rclpy
+    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
+    from std_msgs.msg import String
+
+    rclpy.init(args=ros_args)
+    node = rclpy.create_node("monitor")
+    log = node.get_logger()
+    on = {part: node.declare_parameter(part, True).value for part in PARTS}
+    limit = node.declare_parameter("idle_cpu_limit", engine_load.IDLE_CPU_LIMIT).value
+    interval = node.declare_parameter("load_interval_s", engine_load.INTERVAL_S).value
+    board_net = node.declare_parameter("board_net", firmware.BOARD_NET).value
+    log.info(
+        "parts on: "
+        + (", ".join(p for p in PARTS if on[p]) or "none")
+        + (
+            f"; off: {', '.join(p for p in PARTS if not on[p])}"
+            if not all(on.values())
+            else ""
+        )
+    )
+
+    engines: set[str] = set()
+    timing = task_timer.TaskTimes()
+    load = engine_load.EngineLoad(limit, interval)
+    versions = Versions()
+    boards = firmware.Firmware(
+        query=lambda: firmware.query_boards(board_net), log=log.info
+    )
+    last_action: dict[str, str] = {}
+    feedback = task_timer.feedback_message() if on["timing"] else None
+    if on["timing"] and feedback is None:
+        log.warning(
+            "no rammp_orchestrator_interfaces here: timing tasks, not their phases"
+        )
+
+    def session() -> Path | None:
+        """This session's folder (today's), or None while recording is off."""
+        if not recording(out_dir):
+            return None
+        return out_dir / today() / read_label(out_dir)
+
+    # timing
+
+    def write_runs(runs: list[task_timer.Run]) -> None:
+        for run in runs:
+            if not recording(out_dir):
+                log.info(f"not recorded (recording is off): {run.engine} {run.action}")
+                continue
+            label = read_label(out_dir)
+            task_timer.write_run(out_dir, run, label)
+            log.info((f"[{label}] " if label else "") + run.text().rstrip())
+
+    def on_goal_status(engine: str, msg) -> None:
+        goals = [(bytes(s.goal_info.goal_id.uuid), s.status) for s in msg.status_list]
+        write_runs(timing.on_goal_status(engine, goals))
+
+    def on_feedback(engine: str, msg) -> None:
+        progress = msg.feedback.progress
+        timing.on_progress(engine, progress.phase, progress.message, time.monotonic())
+
+    # the engines, shared by timing and engine_load
+
+    def on_status(engine: str, msg) -> None:
+        parsed = task_timer.parse_status(msg.data)
+        if parsed is None:
+            return
+        state, action = parsed
+        now = time.monotonic()
+        last_action[engine] = action if state != "idle" else ""
+        if on["engine_load"]:
+            load.states.on_status(engine, state, now)
+        if on["timing"]:
+            write_runs(
+                timing.on_status(
+                    engine, state, action, now, datetime.now().astimezone()
+                )
+            )
+
+    def discover() -> None:
+        topics = dict(node.get_topic_names_and_types())
+        for topic, types in topics.items():
+            match = STATUS_TOPIC.match(topic)
+            if not match or "std_msgs/msg/String" not in types:
+                continue
+            engine = match.group(1)
+            goal_topic = f"/{engine}{task_timer.GOAL_STATUS_SUFFIX}"
+            if engine in engines or goal_topic not in topics:
+                continue
+            engines.add(engine)
+            node.create_subscription(
+                String, topic, lambda m, e=engine: on_status(e, m), 10
+            )
+            if on["timing"]:
+                from action_msgs.msg import GoalStatusArray
+
+                node.create_subscription(
+                    GoalStatusArray,
+                    goal_topic,
+                    lambda m, e=engine: on_goal_status(e, m),
+                    QoSProfile(
+                        depth=1,
+                        reliability=ReliabilityPolicy.RELIABLE,
+                        durability=DurabilityPolicy.TRANSIENT_LOCAL,
+                    ),
+                )
+                if feedback is not None:
+                    # Best effort: this reader never makes an engine resend or wait.
+                    node.create_subscription(
+                        feedback,
+                        f"/{engine}{task_timer.FEEDBACK_SUFFIX}",
+                        lambda m, e=engine: on_feedback(e, m),
+                        QoSProfile(depth=50, reliability=ReliabilityPolicy.BEST_EFFORT),
+                    )
+            log.info(f"watching {engine}")
+
+    # the containers, shared by engine_load and versions
+
+    listed = {"at": -1e9, "containers": []}
+
+    def containers(max_age_s: float) -> list[engine_load.Container] | None:
+        if time.monotonic() - listed["at"] < max_age_s:
+            return listed["containers"]
+        try:
+            listed["containers"] = engine_load.docker_containers()
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            log.warning(
+                f"no container list from {engine_load.DOCKER_SOCKET}: {e}",
+                throttle_duration_sec=60,
+            )
+            return None
+        listed["at"] = time.monotonic()
+        return listed["containers"]
+
+    def tasks_now() -> dict[str, str]:
+        now, shown = time.monotonic(), {}
+        for engine in engines:
+            run = timing.under_way(engine) if on["timing"] else None
+            if run is not None:
+                shown[engine] = f"{run.action} {task_timer.fmt(now - run.start)}"[:26]
+            elif last_action.get(engine):
+                shown[engine] = last_action[engine][:26]
+        return shown
+
+    def sample_load() -> None:
+        found = containers(0.0)
+        if found is None:
+            return
+        usage = {}
+        for c in found:
+            path = engine_load.cgroup_dir(engine_load.CGROUP_ROOT, c.id)
+            usage[c.id] = engine_load.read_usage(path) if path else None
+        wall = datetime.now().astimezone()
+        rows, alerts = load.sample(engines, found, usage, time.monotonic(), wall)
+        for line in alerts:
+            log.warning(line)
+        folder = session()
+        if folder is not None:
+            engine_load.append_rows(folder / engine_load.CSV_NAME, rows)
+            if alerts:
+                with (folder / engine_load.ALERTS_NAME).open("a") as f:
+                    f.writelines(line + "\n" for line in alerts)
+
+    def write_now() -> None:
+        wall = datetime.now().astimezone()
+        label = read_label(out_dir) or "(no label)"
+        state = "recording" if recording(out_dir) else "recording off"
+        head = f"{wall:%Y-%m-%d %H:%M:%S}  session {label}, {state}"
+        if on["firmware"]:
+            answered = boards.boards()
+            asking = boards.thread is not None and boards.thread.is_alive()
+            if answered:
+                head += f"\nfirmware: {firmware.boards_line(answered)}"
+            head += "\nfirmware: (asking the boards)" if asking and not answered else ""
+            head += (
+                "\nfirmware: no board answered" if not asking and not answered else ""
+            )
+        if on["engine_load"]:
+            body = load.now_text(tasks_now())
+        else:
+            shown = tasks_now()
+            body = f"{'engine':<20} task\n" + "".join(
+                f"{e:<20} {shown.get(e, 'idle')}\n" for e in sorted(engines)
+            )
+        write_replacing(out_dir / NOW_NAME, f"{head}\n\n{body}")
+
+    def check_versions() -> None:
+        found = containers(VERSIONS_EVERY_S)
+        if found is not None:
+            versions.update("container", container_versions(found))
+        # The boards once a round of asking is over: mid-round, the last round's stand.
+        if on["firmware"] and not boards.thread.is_alive() and boards.boards():
+            versions.update("firmware", firmware.board_versions(boards.boards()))
+        folder = session()
+        if folder is None:
+            return
+        wall = datetime.now().astimezone()
+        rows = versions.changes(str(folder), wall)
+        if rows:
+            write_rows(folder / VERSIONS_CSV, rows, VERSION_FIELDS)
+            write_replacing(folder / VERSIONS_TEXT, versions.text(wall))
+            for row in rows:
+                if row["change"] != "start":
+                    log.info(f"{row['change']}: {row['name']} {row['version']}")
+
+    asked_for = {"session": None}
+
+    def check_firmware() -> None:
+        folder = session()
+        if folder is None:
+            return
+        if asked_for["session"] not in (None, folder):
+            boards.ask_again()  # a new session: a board reflashed since shows in it
+        asked_for["session"] = folder
+        if boards.write(folder):
+            log.info(f"firmware written to {folder / firmware.NAME}")
+
+    def tick() -> None:
+        if on["engine_load"]:
+            sample_load()
+        write_now()
+
+    if on["engine_load"] and not engine_load.CGROUP_ROOT.is_dir():
+        log.error(
+            f"no host cgroups at {engine_load.CGROUP_ROOT}: mount /sys/fs/cgroup there"
+        )
+    node.create_timer(2.0, discover)
+    node.create_timer(interval, tick)
+    if on["timing"]:
+        node.create_timer(0.5, lambda: write_runs(timing.tick(time.monotonic())))
+    if on["versions"]:
+        from diagnostic_msgs.msg import DiagnosticArray
+
+        node.create_subscription(
+            DiagnosticArray,
+            "/diagnostics",
+            lambda m: versions.update("diagnostics", diagnostic_versions(m.status)),
+            QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT),
+        )
+        node.create_timer(5.0, check_versions)
+    if on["firmware"]:
+        boards.start()
+        node.create_timer(5.0, check_firmware)
+    log.info(
+        f"session {read_label(out_dir)}: {out_dir}/<date>/<label>/; now: {out_dir}/{NOW_NAME}"
+    )
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+
+
+def main(argv: list[str]) -> int:
+    if argv[:1] == ["summary"]:
+        parser = argparse.ArgumentParser(prog="monitor.py summary")
+        parser.add_argument(
+            "path", type=Path, help="a session's folder, a day's, or the folder of days"
+        )
+        parser.add_argument(
+            "--idle-cpu-limit", type=float, default=engine_load.IDLE_CPU_LIMIT
+        )
+        args = parser.parse_args(argv[1:])
+        print(summary(args.path, args.idle_cpu_limit), end="")
+        return 0
+    if argv[:1] == ["next-label"]:
+        parser = argparse.ArgumentParser(prog="monitor.py next-label")
+        parser.add_argument("out", type=Path, help="the folder of days")
+        print(next_label(parser.parse_args(argv[1:]).out, today()))
+        return 0
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--out", type=Path, required=True, help="directory for the day folders"
+    )
+    parser.add_argument(
+        "--label",
+        default="",
+        help=f"this session's label (default: the next {DEFAULT_LABEL}<n>)",
+    )
+    args, ros_args = parser.parse_known_args(argv)
+    label = start_session(args.out, args.label)
+    print(f"monitor: session {label}", flush=True)
+    watch(args.out, ros_args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

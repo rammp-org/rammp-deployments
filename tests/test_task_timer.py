@@ -1,8 +1,8 @@
-"""The task timer: how a run is timed, the CSV it writes, and its wiring in the manifest.
+"""The task timer (the monitor's timing part): how a run is timed, and the files it writes.
 
     uv run --with pytest==8.3.4 --with pyyaml==6.0.2 pytest tests/test_task_timer.py -q
 
-No ROS: task_timer.py imports rclpy only in watch().
+No ROS: task_timer.py imports ROS only in time_bag(). The node's wiring: tests/test_monitor.py.
 """
 
 from __future__ import annotations
@@ -10,7 +10,6 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import yaml
 
 from conftest import load_script
 
@@ -431,13 +430,9 @@ def test_a_run_goes_in_the_day_it_started_and_the_folder_of_days_summarises_all(
 
 
 def test_a_label_is_a_folder_under_the_day_and_summaries_nest(tmp_path):
-    assert timer.read_label(tmp_path) == ""  # no label file
     timer.write_run(tmp_path, fed())
-    (tmp_path / timer.LABEL_NAME).write_text("dry run 2\n")
-    label = timer.read_label(tmp_path)
-    assert label == "dry_run_2"
     for _ in range(2):
-        timer.write_run(tmp_path, fed(), label)
+        timer.write_run(tmp_path, fed(), "dry_run_2")
     day = tmp_path / "2026-12-08"
     assert sorted(p.name for p in day.iterdir()) == [
         "dry_run_2",
@@ -450,8 +445,6 @@ def test_a_label_is_a_folder_under_the_day_and_summaries_nest(tmp_path):
         return timer.summary(path).splitlines()[1].split()[3]
 
     assert (runs(day / "dry_run_2"), runs(day), runs(tmp_path)) == ("2", "3", "3")
-    (tmp_path / timer.LABEL_NAME).write_text("\n")  # emptied: no label again
-    assert timer.read_label(tmp_path) == ""
 
 
 def test_a_label_is_always_one_safe_folder_name():
@@ -468,13 +461,6 @@ def test_a_label_is_always_one_safe_folder_name():
     ] == ["Tuesday_8b", "etc", "abc", "", "x" * 60, "ok-1.2_z"]
 
 
-def test_recording_is_on_unless_the_file_says_off(tmp_path):
-    assert timer.recording(tmp_path)  # no file
-    for text, on in (("on\n", True), ("off\n", False), ("", True), (" off ", False)):
-        (tmp_path / timer.RECORDING_NAME).write_text(text)
-        assert timer.recording(tmp_path) is on
-
-
 def test_a_summary_needs_no_phases_file(tmp_path):
     timer.append_row(tmp_path / timer.CSV_NAME, fed(6).row())
     _, task = timer.summary(tmp_path).splitlines()
@@ -486,216 +472,3 @@ def test_a_summary_of_a_folder_with_no_times_says_so(tmp_path):
 
     with pytest.raises(SystemExit, match="no task_times.csv"):
         timer.summary(tmp_path)
-
-
-def test_the_node_runs_the_script_from_this_checkout_and_keeps_its_csv_on_the_host():
-    manifest = yaml.safe_load((DECEMBER / "sheppy-manifest.yaml").read_text())
-    (node,) = [n for n in manifest["nodes"] if n["name"] == "task_timer"]
-    alt, dry_run = node["alternatives"]
-    assert (alt["id"], dry_run["id"]) == ("task_timer_docker", "task_timer_dry_run")
-    # The dry-run alternative is the same container, its sessions named dry_run_<n>.
-    assert dry_run["container"]["command"] == [
-        *alt["container"]["command"],
-        "--dry-run",
-    ]
-    assert {k: v for k, v in dry_run["container"].items() if k != "command"} == {
-        k: v for k, v in alt["container"].items() if k != "command"
-    }
-    assert dry_run["publishes"] == [] and "params" not in dry_run
-    container = alt["container"]
-    assert "../scripts/task_timer.py:/task_timer.py:ro" in container["volumes"]
-    assert (REPO / "scripts" / "task_timer.py").is_file()
-    assert "/home/snorlax/daily/data/task_times:/task_times" in container["volumes"]
-    assert container["command"] == [
-        "python3",
-        "-u",
-        "/task_timer.py",
-        "--out",
-        "/task_times",
-    ]
-    # The host's time zone: the files' start times are local, not the image's UTC.
-    assert "/etc/localtime:/etc/localtime:ro" in container["volumes"]
-    # A listener: it declares no topics of its own and takes no params.
-    assert alt["publishes"] == [] and "params" not in alt
-
-
-def test_both_demo_profiles_run_the_task_timer():
-    # The pinned demo launch is the official dry runs' profile; the dev one is for testing.
-    for name, alt in (
-        ("0_december_2026_demo_launch", "task_timer_dry_run"),
-        ("0_december_2026_demo_launch_dev", "task_timer_docker"),
-    ):
-        profile = yaml.safe_load((DECEMBER / "profiles" / f"{name}.yaml").read_text())
-        assert profile["selections"]["task_timer"] == alt, name
-
-
-def test_the_node_names_its_session_by_whether_it_is_a_dry_run(tmp_path, monkeypatch):
-    monkeypatch.setattr(timer, "watch", lambda out, ros_args: None)
-    (tmp_path / timer.today() / "session_1").mkdir(parents=True)
-    for argv, label in (
-        ([], "session_2"),
-        (["--dry-run"], "dry_run_1"),
-        (["--dry-run", "--label", "rehearsal"], "rehearsal"),
-    ):
-        assert timer.main(["--out", str(tmp_path), *argv]) == 0
-        assert timer.read_session(tmp_path) == (label, timer.today())
-        assert timer.recording(tmp_path)
-
-
-SH = REPO / "scripts" / "task_timer.sh"
-
-
-def test_the_host_script_runs_the_manifests_container_under_sheppys_name():
-    """`start` must be the node sheppy would start, so a later `sheppy up` replaces it."""
-    script = SH.read_text()
-    manifest = yaml.safe_load((DECEMBER / "sheppy-manifest.yaml").read_text())
-    (node,) = [n for n in manifest["nodes"] if n["name"] == "task_timer"]
-    container = node["alternatives"][0]["container"]
-    assert f"image={container['image']}\n" in script
-    assert "name=sheppy-task_timer\n" in script
-    for key, value in container["environment"].items():
-        assert f"-e {key}={value}" in script
-    for flag in (
-        "--network host",
-        "--ipc host",
-        "python3 -u /task_timer.py --out /task_times",
-    ):
-        assert flag in script
-    for mount in (
-        ":/etc/cyclonedds/robot.xml:ro",
-        "/task_timer.py:ro",
-        "/etc/localtime:/etc/localtime:ro",
-    ):
-        assert mount in script
-    assert (
-        len(container["volumes"]) == script.count(" -v ") - 1
-    )  # as_container's is the other
-    assert SH.stat().st_mode & 0o111
-
-
-def test_the_default_label_is_the_days_next_session(tmp_path):
-    day = tmp_path / "2026-12-08"
-    assert timer.next_label(tmp_path, "2026-12-08") == "session_1"  # no day folder yet
-    for name in ("session_1", "session_3", "session_x", "morning_run", "session_10"):
-        (day / name).mkdir(parents=True)
-    (day / "session_99").write_text("")  # a file, not a session
-    (tmp_path / "2026-12-07" / "session_40").mkdir(parents=True)  # another day's
-    assert timer.next_label(tmp_path, "2026-12-08") == "session_11"
-    assert timer.next_label(tmp_path, "2026-12-09") == "session_1"
-    # Official dry runs are numbered apart from the sessions.
-    assert timer.next_label(tmp_path, "2026-12-08", timer.DRY_RUN_LABEL) == "dry_run_1"
-    (day / "dry_run_2").mkdir()
-    assert timer.next_label(tmp_path, "2026-12-08", "dry_run_") == "dry_run_3"
-    assert timer.next_label(tmp_path, "2026-12-08") == "session_11"
-
-
-def test_a_session_past_midnight_stays_in_the_day_it_began(tmp_path):
-    (tmp_path / timer.LABEL_NAME).write_text("dry run 2\n2026-12-08\n")
-    assert timer.read_session(tmp_path) == ("dry_run_2", "2026-12-08")
-    after_midnight = fed()
-    after_midnight.start_wall = WALL.replace(day=9, hour=0, minute=30)
-    timer.write_run(tmp_path, after_midnight, *timer.read_session(tmp_path))
-    assert (tmp_path / "2026-12-08" / "dry_run_2" / timer.CSV_NAME).exists()
-    assert not (tmp_path / "2026-12-09").exists()
-    # A label file with no day (or not a day): the run's own day, as before.
-    for text in ("dry_run_2\n", "dry_run_2\nyesterday\n"):
-        (tmp_path / timer.LABEL_NAME).write_text(text)
-        assert timer.read_session(tmp_path) == ("dry_run_2", None)
-    timer.write_run(tmp_path, after_midnight, *timer.read_session(tmp_path))
-    assert (tmp_path / "2026-12-09" / "dry_run_2" / timer.CSV_NAME).exists()
-    (tmp_path / timer.LABEL_NAME).write_text("")
-    assert timer.read_session(tmp_path) == ("", None)
-    timer.write_session(tmp_path, "session_4", "2026-12-10")
-    assert timer.read_session(tmp_path) == ("session_4", "2026-12-10")
-
-
-def test_the_host_script_labels_sessions_as_the_timer_does(tmp_path):
-    import subprocess
-
-    fake = tmp_path / "bin"
-    fake.mkdir()
-    # `ps` lists a container only while tmp_path/up exists; `logs` shows the timer started.
-    (fake / "docker").write_text(
-        "#!/bin/sh\n"
-        f"case $1 in ps) [ ! -e {tmp_path}/up ] || echo abc ;;"
-        ' logs) echo "task times go to" ;; esac\n'
-    )
-    (fake / "docker").chmod(0o755)
-    data = tmp_path / "task_times"
-    data.mkdir()
-    (data / "label").write_text("")
-    (data / "recording").write_text("on\n")
-    env = {
-        "PATH": f"{fake}:/usr/bin:/bin",
-        "TASK_TIMES_DIR": str(data),
-        "HOME": str(tmp_path),
-    }
-
-    def run(*args):
-        return subprocess.run([str(SH), *args], env=env, capture_output=True, text=True)
-
-    def label_after(*args):
-        assert run(*args).returncode == 0
-        return timer.read_label(data)
-
-    for text in ("  Tuesday 8b ", "../../etc", "ok-1.2_z", "dry run 2"):
-        assert label_after("label", text) == timer.read_label_text(text)
-        # Read as the timer reads it: the label, and the day the session began.
-        assert timer.read_session(data) == (timer.read_label_text(text), timer.today())
-    assert run("stop").returncode == 0 and not timer.recording(data)
-
-    # The timer already up: `start` and a bare `label` begin the day's next session_<n>.
-    (tmp_path / "up").write_text("")
-    today = data / timer.today()
-    assert label_after("start") == "session_1" and timer.recording(data)
-    assert label_after("start") == "session_1"  # nothing was recorded in it
-    (today / "session_1").mkdir(parents=True)
-    assert label_after("start") == "session_2"
-    (today / "session_2").mkdir()
-    assert label_after("label") == "session_3"
-    # `dry-run`: the day's next dry_run_<n>, numbered apart from the sessions.
-    assert label_after("dry-run") == "dry_run_1" and timer.recording(data)
-    (today / "dry_run_1").mkdir()
-    assert label_after("dry-run") == "dry_run_2"
-    assert label_after("start", "dry run 7") == "dry_run_7"
-    assert "recording stopped" not in run("status").stdout
-
-    # Renaming the session being recorded carries on under the new name, in its own day,
-    # even when that day is not today (a session past midnight).
-    (data / "2026-12-08" / "dry_run_2").mkdir(parents=True)
-    timer.write_session(data, "dry_run_2", "2026-12-08")
-    (fake / "docker").write_text(
-        "#!/bin/sh\n"
-        f"case $1 in ps) [ ! -e {tmp_path}/up ] || echo abc ;;"
-        ' logs) echo "task times go to" ;;'
-        # as_container's `run` runs its command here, on tmp_path's folder.
-        ' run) case "$*" in *--entrypoint*) for a; do last=$a; done;'
-        f' sh -c "$(printf %s "$last" | sed "s#/task_times#{data}#g")" ;; esac ;; esac\n'
-    )
-    renamed = run("rename", "dry_run_2", "dry_run_1", "2026-12-08")
-    assert renamed.returncode == 0, renamed.stderr
-    assert (data / "2026-12-08" / "dry_run_1").is_dir()
-    assert timer.read_session(data) == ("dry_run_1", "2026-12-08")
-
-    # Not up: `start` runs the container, which names the session itself (a fake here).
-    timer.write_session(data, "dry_run_7", timer.today())
-    (tmp_path / "up").unlink()
-    assert label_after("start") == "dry_run_7"
-
-    assert run("rename", "nope", "x").returncode == 1
-    assert run("bogus").returncode == 2
-    for args in (("help",), ("--help",), ("-h",), ()):
-        shown = run(*args)
-        assert shown.returncode == 0 and shown.stdout.startswith("Usage: task_timer.sh")
-        for command in (
-            "start",
-            "dry-run",
-            "stop",
-            "label",
-            "rename",
-            "status",
-            "summary",
-            "help",
-        ):
-            assert f"\n  {command}" in shown.stdout
-    assert "Unknown command 'bogus'" in run("bogus").stderr

@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Time every capability engine's runs: how long each task took, and each phase inside it.
 
-    python3 task_timer.py --out /task_times      # the manifest's task_timer node runs this
-    python3 scripts/task_timer.py summary /home/snorlax/daily/data/task_times/2026-12-08
+    python3 scripts/task_timer.py summary /home/snorlax/daily/data/monitor/2026-12-08
     python3 scripts/task_timer.py bag /home/snorlax/rammp_bags/force/<start> [--out <dir>]
-    python3 scripts/task_timer.py next-label /home/snorlax/daily/data/task_times [--prefix dry_run_]
 
-It moves nothing and commands nothing: it only listens, to small messages (no camera topic).
-Every engine built on rammp-kitchen-capability-engines' CapabilityEngine publishes
-/<engine>/status (JSON: its state and the action it is running) at each change and once a
-second, and serves /<engine>/execute_action, whose action status topic says how each goal
-ended and whose feedback carries the engine's progress (a phase name and a message). An
-engine is found by the first two topics, so a new engine needs no change here.
+The timing part of scripts/monitor.py (the manifest's monitor node), which feeds TaskTimes
+from the graph and writes each finished run with write_run(). It moves nothing and commands
+nothing: it only listens, to small messages (no camera topic). Every engine built on
+rammp-kitchen-capability-engines' CapabilityEngine publishes /<engine>/status (JSON: its
+state and the action it is running) at each change and once a second, and serves
+/<engine>/execute_action, whose action status topic says how each goal ended and whose
+feedback carries the engine's progress (a phase name and a message). An engine is found by
+the first two topics, so a new engine needs no change.
 
 A run is timed from the first "executing" status to the "idle" after it, on this host's
 monotonic clock. That is the whole task as the user waits for it: time paused, and time
@@ -22,17 +22,8 @@ A phase lasts from the progress message that first names it to the next one nami
 (or the run's end): the phases are the engine's own, under its names, and a phase it never
 reports is not there. Time before the first one is "(start)".
 
-A folder per session, <out>/<YYYY-MM-DD>/<label>/: the label and the day are the two lines
-of <out>/label when the run ends, the day being the one the session began on, so a session
-that goes past midnight stays in one folder. Every start of the node is a new session,
-labelled --label or else session_<n>, one past the day's highest (session_1, session_2, ...);
-an official dry run is labelled dry_run_<n> (--dry-run, which the manifest's dry-run alternative
-passes, or scripts/task_timer.sh dry-run). With no day in
-the file a run goes in the day it started, and an emptied label file puts runs in the day's
-folder. Nothing is written while <out>/recording says "off"; every start of the node sets
-it "on". The node makes both files, writable by anyone: scripts/task_timer.sh sets them
-(start, dry-run, stop, label), and renames a recorded session.
-Three files there, a run appended to each as it ends:
+Each finished run goes in the monitor's session folder, <out>/<YYYY-MM-DD>/<label>/ (the local
+date the run started). Three files there, a run appended to each as it ends:
     task_times.txt     for reading: a line per task, its phases under it
     task_times.csv     a row per task  (start, engine, action, duration_s, paused_s, outcome)
     task_phases.csv    a row per phase (task_start, engine, action, phase, start_s, duration_s, message)
@@ -43,7 +34,7 @@ column) and task_phases_flagged.csv instead of the two above, so `summary` leave
 `bag` times the runs in a rosbag the same way, on the bag's own timestamps: any bag with
 those topics of each engine, which both of the manifest's recorder alternatives keep. It
 needs a sourced ROS 2 (rosbag2_py), and rammp_orchestrator_interfaces for the phases: the
-manifest's task_timer image has both; without the interfaces it times the tasks only. A
+manifest's monitor image has both; without the interfaces it times the tasks only. A
 run cut off by either end of the bag is skipped. Without --out it prints the readable text.
 It warns of an engine whose status had more than one publisher: two copies up, or a restart.
 
@@ -59,7 +50,6 @@ import json
 import re
 import statistics
 import sys
-import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -77,15 +67,6 @@ PHASE_FIELDS = (
 CSV_NAME = "task_times.csv"
 PHASES_NAME = "task_phases.csv"
 TEXT_NAME = "task_times.txt"
-# A run timed while two copies of its engine were up: kept out of the two CSVs above.
-FLAGGED_NAME = "task_times_flagged.csv"
-FLAGGED_PHASES_NAME = "task_phases_flagged.csv"
-FLAGGED_FIELDS = (*FIELDS, "copies")
-LABEL_NAME = "label"
-RECORDING_NAME = "recording"
-DEFAULT_LABEL = "session_"
-DRY_RUN_LABEL = "dry_run_"
-DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 STATUS_TOPIC = re.compile(r"^/([A-Za-z0-9_]+)/status$")
 GOAL_STATUS_SUFFIX = "/execute_action/_action/status"
@@ -333,6 +314,11 @@ class TaskTimes:
                 done.append(self._runs.pop(engine))
         return done
 
+    def under_way(self, engine: str) -> Run | None:
+        """The engine's run in progress, if any."""
+        run = self._runs.get(engine)
+        return run if run is not None and run.end is None else None
+
     def unfinished(self) -> list[Run]:
         """The runs still under way: what a bag that ends mid-run leaves behind."""
         return [
@@ -380,74 +366,17 @@ def append_row(path: Path, row: dict, fields: tuple[str, ...] = FIELDS) -> None:
         writer.writerow(row)
 
 
-def read_session(out_dir: Path) -> tuple[str, str | None]:
-    """The session in <out>/label: its label, as a folder name ("" when there is none), and
-    the day it began (its second line; None when there is none).
-
-    Spaces become "_" and anything but letters, digits, "_", "-" and "." is dropped, so
-    whatever is written there is a safe single folder.
-    """
-    try:
-        lines = (out_dir / LABEL_NAME).read_text(errors="replace").splitlines()
-    except OSError:
-        return "", None
-    label = read_label_text(lines[0]) if lines else ""
-    day = lines[1].strip() if len(lines) > 1 else ""
-    return label, day if DAY.match(day) else None
-
-
-def read_label(out_dir: Path) -> str:
-    """The session label in <out>/label, as a folder name: "" when there is none."""
-    return read_session(out_dir)[0]
-
-
-def write_session(out_dir: Path, label: str, day: str) -> None:
-    (out_dir / LABEL_NAME).write_text(f"{label}\n{day}\n")
-
-
 def read_label_text(text: str) -> str:
+    """A label as one safe folder name: spaces become "_" and anything but letters, digits,
+    "_", "-" and "." is dropped."""
     label = re.sub(r"[^A-Za-z0-9_.-]", "", re.sub(r"\s+", "_", text.strip()))
     return label.strip("._")[:60]
 
 
-def next_label(out_dir: Path, day: str, prefix: str = DEFAULT_LABEL) -> str:
-    """The label of a new session: <prefix><n>, one past the day's highest recorded
-    (session_<n> by default, dry_run_<n> for an official dry run).
-
-    Only a session with a task in it has a folder, so a session that recorded nothing does
-    not use up its number.
-    """
-    taken = [
-        int(match.group(1))
-        for folder in (out_dir / day).glob(f"{prefix}*")
-        if folder.is_dir()
-        and (match := re.fullmatch(rf"{re.escape(prefix)}(\d+)", folder.name))
-    ]
-    return f"{prefix}{max(taken, default=0) + 1}"
-
-
-def today() -> str:
-    return f"{datetime.now().astimezone():%Y-%m-%d}"
-
-
-def recording(out_dir: Path) -> bool:
-    """False only while <out>/recording says "off" (scripts/task_timer.sh stop)."""
-    try:
-        return (out_dir / RECORDING_NAME).read_text(errors="replace").strip() != "off"
-    except OSError:
-        return True
-
-
-def write_run(out_dir: Path, run: Run, label: str = "", day: str | None = None) -> None:
-    """Append a finished run to the three files of its day, in the label's folder under it
-    when there is a label. Its day is the session's, `day`, when given (a session past
-    midnight stays in one folder), else the day the run started (its local date).
-
-    A run timed while more than one copy of its engine was up may be wrong (another copy's
-    status can start or end it): its rows go to task_times_flagged.csv and
-    task_phases_flagged.csv instead, out of the summary, and task_times.txt says so.
-    """
-    out_dir = out_dir / (day or f"{run.start_wall:%Y-%m-%d}") / label
+def write_run(out_dir: Path, run: Run, label: str = "") -> None:
+    """Append a finished run to the three files of the day it started (its local date), in
+    the label's folder under it when there is a label."""
+    out_dir = out_dir / f"{run.start_wall:%Y-%m-%d}" / label
     out_dir.mkdir(parents=True, exist_ok=True)
     if run.copies > 1:
         append_row(
@@ -649,106 +578,6 @@ def bag_command(argv: list[str]) -> int:
     return 0
 
 
-def watch(out_dir: Path, ros_args: list[str]) -> None:
-    import rclpy
-    from action_msgs.msg import GoalStatusArray
-    from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-    from std_msgs.msg import String
-
-    rclpy.init(args=ros_args)
-    node = rclpy.create_node("task_timer")
-    log = node.get_logger()
-    times = TaskTimes()
-    watched: set[str] = set()
-    feedback = feedback_message()
-    if feedback is None:
-        log.warning(
-            "no rammp_orchestrator_interfaces here: timing tasks, not their phases"
-        )
-
-    def write(runs: list[Run]) -> None:
-        for run in runs:
-            if not recording(out_dir):
-                log.info(f"not recorded (recording is off): {run.engine} {run.action}")
-                continue
-            label, day = read_session(out_dir)
-            write_run(out_dir, run, label, day)
-            log.info((f"[{label}] " if label else "") + run.text().rstrip())
-
-    def on_status(engine: str, msg) -> None:
-        parsed = parse_status(msg.data)
-        if parsed is not None:
-            write(
-                times.on_status(
-                    engine, *parsed, time.monotonic(), datetime.now().astimezone()
-                )
-            )
-
-    def on_goal_status(engine: str, msg) -> None:
-        goals = [(bytes(s.goal_info.goal_id.uuid), s.status) for s in msg.status_list]
-        write(times.on_goal_status(engine, goals))
-
-    def on_feedback(engine: str, msg) -> None:
-        progress = msg.feedback.progress
-        times.on_progress(engine, progress.phase, progress.message, time.monotonic())
-
-    def discover() -> None:
-        topics = dict(node.get_topic_names_and_types())
-        for topic, types in topics.items():
-            match = STATUS_TOPIC.match(topic)
-            if not match or "std_msgs/msg/String" not in types:
-                continue
-            engine = match.group(1)
-            goal_topic = f"/{engine}{GOAL_STATUS_SUFFIX}"
-            if engine in watched or goal_topic not in topics:
-                continue
-            watched.add(engine)
-            node.create_subscription(
-                String, topic, lambda m, e=engine: on_status(e, m), 10
-            )
-            node.create_subscription(
-                GoalStatusArray,
-                goal_topic,
-                lambda m, e=engine: on_goal_status(e, m),
-                QoSProfile(
-                    depth=1,
-                    reliability=ReliabilityPolicy.RELIABLE,
-                    durability=DurabilityPolicy.TRANSIENT_LOCAL,
-                ),
-            )
-            if feedback is not None:
-                # Best effort: this reader never makes an engine resend or wait.
-                node.create_subscription(
-                    feedback,
-                    f"/{engine}{FEEDBACK_SUFFIX}",
-                    lambda m, e=engine: on_feedback(e, m),
-                    QoSProfile(depth=50, reliability=ReliabilityPolicy.BEST_EFFORT),
-                )
-            log.info(f"timing {engine}")
-        for engine in watched:
-            copies = node.count_publishers(f"/{engine}/status")
-            if copies > 1 and copies != copies_seen.get(engine):
-                log.warning(
-                    f"{copies} copies of {engine} are up (its status has {copies} publishers):"
-                    " its times are flagged until one is stopped"
-                )
-            elif copies <= 1 < copies_seen.get(engine, 1):
-                log.info(f"one copy of {engine} again")
-            copies_seen[engine] = copies
-            times.set_copies(engine, max(copies, 1))
-
-    copies_seen: dict[str, int] = {}
-    node.create_timer(2.0, discover)
-    node.create_timer(0.5, lambda: write(times.tick(time.monotonic())))
-    log.info(
-        f"task times go to {out_dir}/<date>/{TEXT_NAME} (and {CSV_NAME}, {PHASES_NAME})"
-    )
-    try:
-        rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
-
-
 def main(argv: list[str]) -> int:
     if argv[:1] == ["summary"]:
         parser = argparse.ArgumentParser(prog="task_timer.py summary")
@@ -759,44 +588,12 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[:1] == ["bag"]:
         return bag_command(argv[1:])
-    if argv[:1] == ["next-label"]:
-        parser = argparse.ArgumentParser(prog="task_timer.py next-label")
-        parser.add_argument("out", type=Path, help="the folder of days")
-        parser.add_argument(
-            "--prefix",
-            default=DEFAULT_LABEL,
-            help=f"the label before the number (default {DEFAULT_LABEL})",
-        )
-        args = parser.parse_args(argv[1:])
-        print(next_label(args.out, today(), args.prefix))
-        return 0
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--label",
-        default="",
-        help=f"this session's label (default: the next {DEFAULT_LABEL}<n>)",
+    parser = argparse.ArgumentParser(
+        description=__doc__.splitlines()[0], usage="task_timer.py {summary,bag} ..."
     )
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help=f"an official dry run: without --label, the next {DRY_RUN_LABEL}<n>",
-    )
-    parser.add_argument(
-        "--out", type=Path, required=True, help="directory for the day folders"
-    )
-    args, ros_args = parser.parse_known_args(argv)
-    args.out.mkdir(parents=True, exist_ok=True)
-    # Anyone on the host can set the label and stop the recording, whoever this runs as
-    # (scripts/task_timer.sh does both). Every start is a new session, recording: a stop and
-    # the last session's label do not outlive it.
-    prefix = DRY_RUN_LABEL if args.dry_run else DEFAULT_LABEL
-    label = read_label_text(args.label) or next_label(args.out, today(), prefix)
-    write_session(args.out, label, today())
-    (args.out / RECORDING_NAME).write_text("on\n")
-    for control in (LABEL_NAME, RECORDING_NAME):
-        (args.out / control).chmod(0o666)
-    watch(args.out, ros_args)
-    return 0
+    parser.parse_args(argv)
+    parser.print_usage()
+    return 2
 
 
 if __name__ == "__main__":

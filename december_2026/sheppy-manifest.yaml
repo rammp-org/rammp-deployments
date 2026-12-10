@@ -1513,7 +1513,7 @@ nodes:
       # for scene_segmenter above. 5f12d6a has the baked-in weights (rammp-perception#5) and is the same
       # build as the other perception images. Services
       # /perception/sam3/{detect,start_tracking,stop_tracking,renew_tracking}; a session streams
-      # ObjectDetections on /perception/sam3/object_detections and runs until stopped (leases are off).
+      # ObjectDetections on /perception/sam3/object_detections and runs until stopped or its lease runs out.
       # Detect ~0.4-0.9 s; tracking ~12 Hz for one object.
       #
       # The facebook/sam3 weights are in the image, so the package is private (the SAM License limits
@@ -1541,6 +1541,10 @@ nodes:
           # ~12 Hz on abra), leaving it to the rest of the chair (#106). A capped step tracks the
           # first frame after it is due (rammp-perception#8, #17): ~110 ms camera to result, not ~270 ms.
           max_tracking_rate_hz: 5.0
+          # A tracking session ends lease_s after its client's last start or renew, so a client that dies
+          # or whose stop is lost cannot leave SAM3 tracking on the GPU until a restart. The only tracking
+          # client, fridge_peering_mode, asks for a 10 s lease (track_lease_s) and renews it every 2 s.
+          lease_enabled: true
         publishes:
           - /perception/sam3/object_detections
           - /perception/sam3/status

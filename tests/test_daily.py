@@ -349,8 +349,8 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
 LOCAL = "demo_launch_local"
 
 
-def test_demo_launch_local_is_the_dev_profile_on_local_engine_builds_with_no_bags():
-    dev, local = _profile(DEMO_DEV), _profile(LOCAL)
+def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
+    demo, dev, local = _profile(DEMO), _profile(DEMO_DEV), _profile(LOCAL)
     swapped = {
         n for n in dev["selections"] if dev["selections"][n] != local["selections"][n]
     }
@@ -379,19 +379,12 @@ def test_demo_launch_local_is_the_dev_profile_on_local_engine_builds_with_no_bag
         .startswith("ghcr.io/rammp-org/rammp-kitchen-capability-engines/")
         and a.endswith("_dev")
     } | {"feeding", "drinking"}
-    recording = [
-        n
-        for n, a in local["selections"].items()
-        if "record_bag" in alt(n, a).get("params", {})
-    ]
-    assert recording
-    for name in recording:
-        assert local["overrides"][name]["record_bag"] is False
-    # Bags aside, the same overrides as the dev profile.
+    # Otherwise the demo launch, but for the orchestrator and UI bridge on the dev profile's images
+    # (test_demo_launch_dev_runs_the_development_image checks only the image differs).
     assert {
-        n: {k: v for k, v in p.items() if k != "record_bag"}
-        for n, p in local["overrides"].items()
-    } == {
-        n: {k: v for k, v in p.items() if k != "record_bag"}
-        for n, p in dev["overrides"].items()
-    }
+        n for n in demo["selections"] if demo["selections"][n] != local["selections"][n]
+    } == swapped | {"orchestrator", "ui_bridge"}
+    for name in ("orchestrator", "ui_bridge"):
+        assert local["selections"][name] == DEV_IMAGES[name][1]
+    # The demo launch's overrides exactly: no bags, frames, video, stage view or run folders.
+    assert local["overrides"] == demo["overrides"]

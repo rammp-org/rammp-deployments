@@ -154,6 +154,34 @@ def docker_containers(sock: str = DOCKER_SOCKET) -> list[Container]:
     ]
 
 
+@dataclass
+class Image:
+    """What an image says of its own build (its OCI labels), "" where it does not."""
+
+    revision: str = (
+        ""  # org.opencontainers.image.revision: the commit it was built from
+    )
+    source: str = ""  # org.opencontainers.image.source: the repository
+    created: str = ""  # when it was built, ISO 8601
+
+
+def docker_image(image_id: str, sock: str = DOCKER_SOCKET) -> Image:
+    """An image's build labels and time, from the Docker API: one read-only GET. An image
+    never changes under its id, so ask once per id."""
+    conn = _UnixHTTPConnection(sock)
+    try:
+        conn.request("GET", f"/images/{image_id}/json")
+        found = json.loads(conn.getresponse().read())
+    finally:
+        conn.close()
+    labels = (found.get("Config") or {}).get("Labels") or {}
+    return Image(
+        labels.get("org.opencontainers.image.revision", ""),
+        labels.get("org.opencontainers.image.source", ""),
+        found.get("Created", ""),
+    )
+
+
 def cgroup_dir(root: Path, container_id: str) -> Path | None:
     """The container's cgroup (v2): the systemd driver's scope, or the cgroupfs driver's folder."""
     for path in (

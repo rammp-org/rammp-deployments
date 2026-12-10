@@ -805,7 +805,9 @@ nodes:
     #   timing       how long each task and each of its phases took (scripts/task_timer.py)
     #   engine_load  each engine container's CPU and memory with its engine's state, flagging an
     #                engine idle for a minute above idle_cpu_limit (scripts/engine_load.py)
-    #   versions     every container's image and build, and any version a /diagnostics value names
+    #   versions     every container's image, build and build time, the commit it was built from
+    #                where the image says (its OCI labels: an image whose CI sets none shows only
+    #                the build), and any version a /diagnostics value names
     #   firmware     what the MIB, the HMI and the PACE boards run (version, build time), asked on
     #                the board network at start and at each new session (scripts/firmware.py), in
     #                the session's firmware.json. From the host, now: python3 scripts/firmware.py

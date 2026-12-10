@@ -15,7 +15,8 @@ off):
     engine_load  each engine container's CPU and memory, and its engine's state at the time,
                  flagging an engine that is idle yet busy (scripts/engine_load.py says how);
                  idle_cpu_limit (% of one core) and load_interval_s tune it
-    versions     every container's image (tag and exact build), and any /diagnostics value
+    versions     every container's image (tag, exact build, when it was built, and the commit
+                 and repository it was built from where the image says), and any /diagnostics value
                  named like a version (firmware_version, fw_version, git_sha, ...): written
                  at each session's start and whenever one changes
     firmware     what the chair's boards (MIB, HMI, PACE) run: asked over UDP on the board
@@ -81,6 +82,9 @@ VERSIONS_EVERY_S = 30.0
 VERSION_KEY = re.compile(
     r"version|firmware|(^|_)fw(_|$)|git_?(sha|hash|commit)|build_id", re.I
 )
+# The repository of the base image the fleet's images are built on (its OCI source label's
+# last part): an image with no labels of its own shows this one's.
+BASE_IMAGE_REPO = "RAMMP-docker"
 VERSION_FIELDS = ("time", "change", "kind", "name", "version")
 VERSIONS_CSV = "versions.csv"
 VERSIONS_TEXT = "versions.txt"
@@ -166,14 +170,46 @@ def start_session(out_dir: Path, label: str = "", dry_run: bool = False) -> str:
 # --- versions ---------------------------------------------------------------------------------
 
 
+def local_minute(stamp: str) -> str:
+    """Docker's "2026-12-05T18:07:08.309707708Z" in this host's time, to the minute: "" when it
+    is not a time. Images built by CI say UTC and those built here local time."""
+    match = re.match(
+        r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)$", stamp
+    )
+    if not match:
+        return ""
+    zone = "+00:00" if match.group(2) == "Z" else match.group(2)
+    return (
+        f"{datetime.fromisoformat(match.group(1) + zone).astimezone():%Y-%m-%d %H:%M}"
+    )
+
+
 def container_versions(
     containers: list[engine_load.Container],
+    images: dict[str, engine_load.Image] | None = None,
 ) -> dict[tuple[str, str], str]:
-    """(kind, name) -> version, for every container: its image, and the exact build."""
+    """(kind, name) -> version, for every container: its image and the exact build, and from
+    `images` (image id -> what the image says of its build) when it was built and the commit
+    and repository it was built from.
+
+    The commit and the repository are the image's OCI labels, which a build sets only when its
+    CI does. An image built on RAMMP-docker's base without labels of its own carries the
+    base's: its repository is then the base's, not the image's, and is left out.
+    """
     found = {}
     for c in containers:
         build = c.image_id.removeprefix("sha256:")[:12]
-        found[("container", c.name)] = f"{c.image} ({build})" if build else c.image
+        version = f"{c.image} ({build})" if build else c.image
+        image = (images or {}).get(c.image_id)
+        if image is not None:
+            if built := local_minute(image.created):
+                version += f", built {built}"
+            if image.revision:
+                version += f", commit {image.revision[:12]}"
+                repo = image.source.rstrip("/").rsplit("/", 1)[-1]
+                if repo and repo != BASE_IMAGE_REPO:
+                    version += f" of {repo}"
+        found[("container", c.name)] = version
     return found
 
 
@@ -508,10 +544,20 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
             )
         write_replacing(out_dir / NOW_NAME, f"{head}\n\n{body}")
 
+    images: dict[
+        str, engine_load.Image
+    ] = {}  # by image id: an image never changes under it
+
     def check_versions() -> None:
         found = containers(VERSIONS_EVERY_S)
         if found is not None:
-            versions.update("container", container_versions(found))
+            for c in found:
+                if c.image_id and c.image_id not in images:
+                    try:
+                        images[c.image_id] = engine_load.docker_image(c.image_id)
+                    except (OSError, ValueError, http.client.HTTPException):
+                        pass  # asked again at the next check
+            versions.update("container", container_versions(found, images))
         # The boards once a round of asking is over: mid-round, the last round's stand.
         if on["firmware"] and not boards.thread.is_alive() and boards.boards():
             versions.update("firmware", firmware.board_versions(boards.boards()))

@@ -125,6 +125,85 @@ def test_a_container_is_versioned_by_its_image_and_build():
     }
 
 
+def test_a_build_time_is_read_in_this_hosts_time(monkeypatch):
+    import time as time_module
+
+    monkeypatch.setenv("TZ", "America/New_York")
+    time_module.tzset()
+    try:
+        assert (
+            monitor.local_minute("2026-12-05T18:07:08.309707708Z") == "2026-12-05 13:07"
+        )
+        assert (
+            monitor.local_minute("2026-12-09T20:26:20.002223748-05:00")
+            == "2026-12-09 20:26"
+        )
+        assert monitor.local_minute("2026-12-09T20:26:20Z") == "2026-12-09 15:26"
+        assert monitor.local_minute("") == "" and monitor.local_minute("soon") == ""
+    finally:
+        monkeypatch.undo()
+        time_module.tzset()
+
+
+def test_a_container_says_its_images_commit_and_build_time_where_the_image_does(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        monitor, "local_minute", lambda stamp: stamp[:16].replace("T", " ")
+    )
+    Image = load.Image
+    containers = [
+        load.Container(
+            "1",
+            "sheppy-planner",
+            "ghcr.io/x/rammp-curobo:2.1.0",
+            "",
+            "sha256:" + "aa" * 32,
+        ),
+        load.Container(
+            "2", "sheppy-fridge", "ghcr.io/x/fridge_hook:dev", "", "sha256:" + "bb" * 32
+        ),
+        load.Container(
+            "3",
+            "yl-microwave_place",
+            "x/microwave_place:pr137",
+            "",
+            "sha256:" + "cc" * 32,
+        ),
+        load.Container(
+            "4", "sheppy-arm", "ghcr.io/x/kinova:2.3.0", "", "sha256:" + "dd" * 32
+        ),
+    ]
+    base = "https://github.com/rammp-org/RAMMP-docker"
+    images = {
+        # Its own labels: the commit and the repository.
+        "sha256:" + "aa" * 32: Image(
+            "c98879b9410d5b64895cc454a88d561a30e28eb5",
+            "https://github.com/rammp-org/RAMMP-CuRobo",
+            "2026-12-05T18:07:08.309707708Z",
+        ),
+        # Only the base's labels: no commit, and the base is not its repository.
+        "sha256:" + "bb" * 32: Image("", base, "2026-12-09T23:05:48.277976124Z"),
+        # Its own commit over the base's repository: the commit, without the base's name.
+        "sha256:" + "cc" * 32: Image(
+            "33c2a30e73472747bb32ef540c03e5bc1670e981", base, ""
+        ),
+    }
+    found = monitor.container_versions(containers, images)
+    assert found[("container", "sheppy-planner")] == (
+        "ghcr.io/x/rammp-curobo:2.1.0 (aaaaaaaaaaaa), built 2026-12-05 18:07,"
+        " commit c98879b9410d of RAMMP-CuRobo"
+    )
+    assert found[("container", "sheppy-fridge")] == (
+        "ghcr.io/x/fridge_hook:dev (bbbbbbbbbbbb), built 2026-12-09 23:05"
+    )
+    assert found[("container", "yl-microwave_place")] == (
+        "x/microwave_place:pr137 (cccccccccccc), commit 33c2a30e7347"
+    )
+    # An image not asked about yet: as without `images`.
+    assert found[("container", "sheppy-arm")] == "ghcr.io/x/kinova:2.3.0 (dddddddddddd)"
+
+
 def test_only_diagnostic_values_named_like_a_version_are_kept():
     found = monitor.diagnostic_versions(
         [

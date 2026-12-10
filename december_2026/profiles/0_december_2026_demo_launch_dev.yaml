@@ -18,7 +18,7 @@
 # kinova-gen3-ros2 2.2.0 release, the planner on RAMMP-CuRobo 2.1.0 (they move
 # together: see the manifest's `arm` node), the UI bridge and the orchestrator
 # on the CI images of one commit (neither has cut a release yet), and the
-# cameras, foxglove, static_tf and perception on the images the manifest already
+# cameras, static_tf and perception on the images the manifest already
 # pins.
 # Not pinned yet: the engines (the kitchen engines' :dev; feeding and drinking
 # :latest; fridge_peering_mode a build made on the robot), as in gen_1_5_full.
@@ -28,7 +28,7 @@
 # control panel shows no collision overlay here (gen_1_5_full's nightly does).
 #
 # Everything else matches gen_1_5_full.yaml but task_timer (here only: it times each task the
-# demo runs); keep the two in step.
+# demo runs) and foxglove (gen_1_5_full only: no Foxglove bridge at the demo); keep the two in step.
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
@@ -58,7 +58,6 @@ selections:
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
   # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
   wrist_camera: oak_d_pro_puck_docker
-  foxglove: foxglove_bridge_docker
   # One release for all three; see the manifest's `arm` node.
   arm: kinova_gen3_driver
   arm_state_publisher: kinova_gen3_description

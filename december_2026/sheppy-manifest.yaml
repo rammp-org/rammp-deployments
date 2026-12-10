@@ -2961,6 +2961,19 @@ nodes:
         params: *fridge_hook_params
         publishes: *fridge_hook_publishes
         subscribes: *fridge_hook_subscribes
+      # The same hook engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=fridge_hook TAG=local` there), never pulled. For demo_launch_local.
+      - id: fridge_hook_local
+        tier: experimental
+        kind: docker
+        ros_node_name: fridge
+        container:
+          <<: *fridge_hook_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook:local
+          pull_policy: never
+        params: *fridge_hook_params
+        publishes: *fridge_hook_publishes
+        subscribes: *fridge_hook_subscribes
       - id: fridge_mock
         kind: docker
         container:
@@ -3011,7 +3024,7 @@ nodes:
       - id: box_opening_dev
         kind: docker
         ros_node_name: box_opening
-        container:
+        container: &box_opening_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/box_opening:dev
@@ -3040,7 +3053,7 @@ nodes:
             # (body_layers below, runtime/body). Without it the node's runs stop before they move ("not
             # starting: body model: cannot read /config/robot/curobo/planner.yaml ... Nothing moved.")
             - ./config/robots/current:/config/robot:ro
-        params:
+        params: &box_opening_params
           # false: open_box is reported unavailable and nothing runs (there is no dry
           # run). Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
@@ -3137,7 +3150,7 @@ nodes:
           # the mock only: every failure box_opening can really report, cycled through once each, before the mock
           # always succeeds (engines #76); 0 turns the cycle off
           mock_fail_repeat: 1
-        publishes:
+        publishes: &box_opening_publishes
           - /box_opening/status
           # the run's gripper commands (runtime/client.py), to the arm driver
           - /setpoint/gripper
@@ -3146,7 +3159,7 @@ nodes:
           - /box_opening/viz/wrist/annotated/compressed
           - /box_opening/viz/markers
           - /box_opening/viz/status
-        subscribes:
+        subscribes: &box_opening_subscribes
           - /tf
           - /tf_static
           - /joint_states
@@ -3171,6 +3184,18 @@ nodes:
           # the UI bridge's word on whether the Unreal app is connected (std_msgs/Bool): a line-up waiting for the
           # person ends when the screen no longer shows its question. Held only while an action runs
           - /ui_bridge_node/ue_connection
+      # box_opening_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=box_opening TAG=local` there), never pulled. For demo_launch_local.
+      - id: box_opening_local
+        kind: docker
+        ros_node_name: box_opening
+        container:
+          <<: *box_opening_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/box_opening:local
+          pull_policy: never
+        params: *box_opening_params
+        publishes: *box_opening_publishes
+        subscribes: *box_opening_subscribes
       - id: box_opening_mock
         kind: docker
         container:
@@ -3241,7 +3266,7 @@ nodes:
       - id: button_press_dev
         kind: docker
         ros_node_name: button_press
-        container:
+        container: &button_press_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/button_press:dev
@@ -3264,7 +3289,7 @@ nodes:
             - /home/snorlax/daily/data/button_press_config:/config/button_press
           # The GPU for the button model, through JetPack's NVIDIA runtime, not --gpus (as microwave_dev).
           runtime: nvidia
-        params:
+        params: &button_press_params
           # false: every action is a dry run (detect, plan, gate; nothing moves) and its result says so.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
@@ -3350,10 +3375,10 @@ nodes:
           "arm.close_stream_wait_s": 1.0
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
-        publishes:
+        publishes: &button_press_publishes
           - /button_press/status
           - /button_press/target_pose
-        subscribes:
+        subscribes: &button_press_subscribes
           - /tf
           - /tf_static
           - /wrist_camera/color/image_raw
@@ -3364,6 +3389,18 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /scene_camera/depth/camera_info
           - /perception/object_detections
+      # button_press_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=button_press TAG=local` there), never pulled. For demo_launch_local.
+      - id: button_press_local
+        kind: docker
+        ros_node_name: button_press
+        container:
+          <<: *button_press_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/button_press:local
+          pull_policy: never
+        params: *button_press_params
+        publishes: *button_press_publishes
+        subscribes: *button_press_subscribes
       - id: button_press_mock
         kind: docker
         container:
@@ -3412,7 +3449,7 @@ nodes:
       - id: grab_container_dev
         kind: docker
         ros_node_name: grab_container
-        container:
+        container: &grab_container_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/grab_container:dev
@@ -3433,7 +3470,7 @@ nodes:
           # NVIDIA runtime, not --gpus: on snorlax `gpus: all` fails at start ("invoking the NVIDIA Container
           # Runtime Hook directly ... is not supported").
           runtime: nvidia
-        params:
+        params: &grab_container_params
           # false: every goal is a dry run (grab: detect and plan; park: report), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
@@ -3543,8 +3580,8 @@ nodes:
           "arm.close_stream_wait_s": 1.0
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
-        publishes: [/grab_container/status]
-        subscribes:
+        publishes: &grab_container_publishes [/grab_container/status]
+        subscribes: &grab_container_subscribes
           - /tf
           - /tf_static
           - /wrist_camera/color/image_raw
@@ -3555,6 +3592,18 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/table_clear
+      # grab_container_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=grab_container TAG=local` there), never pulled. For demo_launch_local.
+      - id: grab_container_local
+        kind: docker
+        ros_node_name: grab_container
+        container:
+          <<: *grab_container_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/grab_container:local
+          pull_policy: never
+        params: *grab_container_params
+        publishes: *grab_container_publishes
+        subscribes: *grab_container_subscribes
       - id: grab_container_mock
         kind: docker
         container:
@@ -3602,7 +3651,7 @@ nodes:
       - id: microwave_dev
         kind: docker
         ros_node_name: microwave
-        container:
+        container: &microwave_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave:dev
@@ -3625,7 +3674,7 @@ nodes:
           # The GPU, through JetPack's NVIDIA runtime, not --gpus (10-29 on snorlax: "invoking the NVIDIA Container Runtime
           # Hook directly ... is not supported"). It was for the YOLO handle detector, gone 11-09; nothing needs it now.
           runtime: nvidia
-        params:
+        params: &microwave_params
           # false: every goal is a dry run (detect, plan, gate; nothing moves), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
@@ -3722,8 +3771,8 @@ nodes:
           "arm.close_stream_wait_s": 1.0
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
-        publishes: [/microwave/status]
-        subscribes:
+        publishes: &microwave_publishes [/microwave/status]
+        subscribes: &microwave_subscribes
           - /tf
           - /tf_static
           - /wrist_camera/color/image_raw
@@ -3734,6 +3783,18 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/object_detections_3d
+      # microwave_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=microwave TAG=local` there), never pulled. For demo_launch_local.
+      - id: microwave_local
+        kind: docker
+        ros_node_name: microwave
+        container:
+          <<: *microwave_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave:local
+          pull_policy: never
+        params: *microwave_params
+        publishes: *microwave_publishes
+        subscribes: *microwave_subscribes
       - id: microwave_mock
         kind: docker
         container:
@@ -3781,7 +3842,7 @@ nodes:
       - id: microwave_place_dev
         kind: docker
         ros_node_name: microwave_place
-        container:
+        container: &microwave_place_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_place:dev
@@ -3800,7 +3861,7 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/microwave_place:/config/microwave_place
-        params:
+        params: &microwave_place_params
           ui_bridge_node_name: ui_bridge_node
           record_bag: *record_bags
           bag_frame_hz: 1.0
@@ -3952,8 +4013,8 @@ nodes:
           "arm.close_stream_wait_s": 1.0
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
-        publishes: [/microwave_place/status, /microwave_place/sam3_overlay]
-        subscribes:
+        publishes: &microwave_place_publishes [/microwave_place/status, /microwave_place/sam3_overlay]
+        subscribes: &microwave_place_subscribes
           - /tf
           - /tf_static
           - /scene_camera/depth/image_rect_raw
@@ -3969,6 +4030,18 @@ nodes:
           - /rosout
           - /arm/robot_description
           - /microwave_place/sam3_overlay
+      # microwave_place_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=microwave_place TAG=local` there), never pulled. For demo_launch_local.
+      - id: microwave_place_local
+        kind: docker
+        ros_node_name: microwave_place
+        container:
+          <<: *microwave_place_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_place:local
+          pull_policy: never
+        params: *microwave_place_params
+        publishes: *microwave_place_publishes
+        subscribes: *microwave_place_subscribes
       - id: microwave_place_mock
         kind: docker
         container:
@@ -4043,7 +4116,7 @@ nodes:
       - id: microwave_grab_dev
         kind: docker
         ros_node_name: microwave_grab
-        container:
+        container: &microwave_grab_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab:dev
@@ -4069,7 +4142,7 @@ nodes:
             # The microwave node's data_dir on the host, read-only: door_geometry_file is its door.json.
             - /home/snorlax/daily/data/microwave:/microwave_data:ro
             - /home/snorlax/daily/data/microwave_grab:/config/microwave_grab
-        params:
+        params: &microwave_grab_params
           dock_check: true
           dock_line_up_s: 0.0
           dock_back_up_m: 0.17
@@ -4261,8 +4334,8 @@ nodes:
           "arm.close_stream_wait_s": 1.0
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
-        publishes: [/microwave_grab/status, /microwave_grab/sam3_overlay]
-        subscribes:
+        publishes: &microwave_grab_publishes [/microwave_grab/status, /microwave_grab/sam3_overlay]
+        subscribes: &microwave_grab_subscribes
           - /tf
           - /tf_static
           - /scene_camera/depth/image_rect_raw
@@ -4289,6 +4362,18 @@ nodes:
           - /go_to_joint_config/_action/status
           - /go_to_joint_configs/_action/status
           - /microwave_grab/status
+      # microwave_grab_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=microwave_grab TAG=local` there), never pulled. For demo_launch_local.
+      - id: microwave_grab_local
+        kind: docker
+        ros_node_name: microwave_grab
+        container:
+          <<: *microwave_grab_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab:local
+          pull_policy: never
+        params: *microwave_grab_params
+        publishes: *microwave_grab_publishes
+        subscribes: *microwave_grab_subscribes
       - id: microwave_grab_mock
         kind: docker
         container:
@@ -4398,7 +4483,7 @@ nodes:
       - id: place_container_dev
         kind: docker
         ros_node_name: place_container
-        container:
+        container: &place_container_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container:dev
@@ -4417,7 +4502,7 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/place_container:/config/place_container
-        params:
+        params: &place_container_params
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
@@ -4599,8 +4684,8 @@ nodes:
           # The UI bridge node ctx.update_user_panel / poll_ui_event talk to (the engine declares it); a
           # deployment with a differently named bridge overrides this.
           "ui_bridge_node_name": "ui_bridge_node"
-        publishes: [/place_container/status]
-        subscribes:
+        publishes: &place_container_publishes [/place_container/status]
+        subscribes: &place_container_subscribes
           # place_here's tap-to-place (during that action only): the scene camera's depth and camera_info, the scene
           # segmenter's detections (the table's mask), tf (arm_mount <- the camera); and the run bag's camera topics
           - /tf
@@ -4609,6 +4694,18 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections_raw
+      # place_container_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
+      - id: place_container_local
+        kind: docker
+        ros_node_name: place_container
+        container:
+          <<: *place_container_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container:local
+          pull_policy: never
+        params: *place_container_params
+        publishes: *place_container_publishes
+        subscribes: *place_container_subscribes
       - id: place_container_mock
         kind: docker
         container:

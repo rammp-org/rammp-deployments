@@ -177,6 +177,9 @@ def test_eating_engines_latest_follows_main(name):
         if k not in ("image", "pull_policy")
     }
     assert rest == {k: v for k, v in pinned["container"].items() if k != "image"}
+    if name == "feeding":
+        assert pinned["container"]["runtime"] == "nvidia"
+        assert latest["container"]["runtime"] == "nvidia"
 
 
 @pytest.mark.parametrize("name", EATING)

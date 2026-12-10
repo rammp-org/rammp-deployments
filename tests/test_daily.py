@@ -324,10 +324,15 @@ def test_demo_launch_dev_runs_the_development_image(name):
     assert alt(name, development).get("params") == alt(name, pinned).get("params")
 
 
-def test_demo_launch_dev_differs_only_in_record_bag_and_development_images():
+# What a run writes to disk only for debugging: the demo launch turns these off, and its dev profile may
+# leave them on.
+DEBUG_OUTPUT = {"record_bag", "mission_frames", "video", "log_dir", "stage_viz_enabled"}
+
+
+def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
     def rest(profile: dict) -> dict:
         overrides = {
-            node: {k: v for k, v in params.items() if k != "record_bag"}
+            node: {k: v for k, v in params.items() if k not in DEBUG_OUTPUT}
             for node, params in profile["overrides"].items()
         }
         return {

@@ -4,8 +4,10 @@
 # fridge_hook_dev) instead of the pins, so a restart runs what was last merged. The other engines
 # already follow their default branches (the kitchen engines' :dev; feeding and drinking :latest).
 # fridge_peering_mode stays the build made on the robot: engines dev's image is an older version of
-# that engine (the manifest's node says why). Nothing else may differ: tests/test_daily.py
-# compares the two, so change both together. The rest of this header is that profile's.
+# that engine (the manifest's node says why). The demo launch also turns off what a run writes only for
+# debugging (mission_frames, video, log_dir, stage_viz_enabled), which this profile leaves as the
+# manifest and gen_1_5_full have it. Nothing else may differ: tests/test_daily.py
+# compares the two (DEBUG_OUTPUT), so change both together. The rest of this header is that profile's.
 #
 # The December 2026 demo launch (snorlax, gen_1_5): profiles/gen_1_5_full.yaml with
 # every node except the capability engines pinned to a fixed version, so the

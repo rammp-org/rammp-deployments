@@ -2174,6 +2174,17 @@ nodes:
         params: *feeding_params
         subscribes: *feeding_subscribes
         publishes: *feeding_publishes
+      # The same engine on an image built on this machine from a local checkout of rammp-feeding
+      # (`docker build -t ghcr.io/rammp-org/rammp-feeding:local .` there), never pulled. For demo_launch_local.
+      - id: rammp_feeding_local
+        kind: docker
+        container:
+          <<: *feeding_container
+          image: ghcr.io/rammp-org/rammp-feeding:local
+          pull_policy: never
+        params: *feeding_params
+        subscribes: *feeding_subscribes
+        publishes: *feeding_publishes
       # The real alternative's interface with no hardware: the same node with mock:=true (it registers and answers
       # every action at once; nothing moves).
       - id: feeding_mock
@@ -2285,6 +2296,17 @@ nodes:
           <<: *drinking_container
           image: ghcr.io/rammp-org/rammp-drinking:latest
           pull_policy: prefer_latest
+        params: *drinking_params
+        subscribes: *drinking_subscribes
+        publishes: *drinking_publishes
+      # The same engine on an image built on this machine from a local checkout of rammp-drinking
+      # (`docker build -t ghcr.io/rammp-org/rammp-drinking:local .` there), never pulled. For demo_launch_local.
+      - id: rammp_drinking_local
+        kind: docker
+        container:
+          <<: *drinking_container
+          image: ghcr.io/rammp-org/rammp-drinking:local
+          pull_policy: never
         params: *drinking_params
         subscribes: *drinking_subscribes
         publishes: *drinking_publishes

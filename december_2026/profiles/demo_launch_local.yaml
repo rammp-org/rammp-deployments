@@ -1,13 +1,16 @@
-# 0_december_2026_demo_launch_dev.yaml with every kitchen engine on an image built on this machine
-# (`:local`, never pulled) instead of engines dev's `:dev`, and no rosbags (record_bag false for
-# every engine that records). Everything else is the dev profile's: the orchestrator on :dev, the
-# UI bridge on :main, feeding and drinking on :latest, the rest of the robot on the demo pins.
-# fridge_peering_mode was already a local build there.
+# 0_december_2026_demo_launch_dev.yaml with every engine on an image built on this machine
+# (`:local`, never pulled): the kitchen engines instead of engines dev's `:dev`, feeding and
+# drinking instead of their forks' `:latest`. And no rosbags (record_bag false for every engine
+# that records). Everything else is the dev profile's: the orchestrator on :dev, the UI bridge on
+# :main, the rest of the robot on the demo pins. fridge_peering_mode was already a local build there.
 #
-# Build the engines first, on the robot, from a checkout of rammp-kitchen-capability-engines
-# (they are never pulled, so an engine with no `:local` image here will not start):
+# Build the engines first, on the robot (they are never pulled, so an engine with no `:local`
+# image here will not start). From a checkout of rammp-kitchen-capability-engines:
 #   for cap in box_opening button_press fridge_hook grab_container microwave microwave_grab \
 #              microwave_place place_container fridge_peering_mode; do make build CAP=$cap TAG=local; done
+# From checkouts of rammp-feeding and rammp-drinking, in each:
+#   docker build -t ghcr.io/rammp-org/rammp-feeding:local .    # rammp-feeding
+#   docker build -t ghcr.io/rammp-org/rammp-drinking:local .   # rammp-drinking
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
@@ -16,7 +19,7 @@
 # Attended only: this starts a driver that can move the arm (CONTRIBUTING.md). The safety notes in
 # 0_december_2026_demo_launch_dev.yaml's header (orchestrator, arm control panel, armed engines,
 # stopping second copies first) all apply here.
-description: December 2026 demo launch, local engines (no rosbags) — the development demo launch with every kitchen engine on an image built on this machine
+description: December 2026 demo launch, local engines (no rosbags) — the development demo launch with every engine on an image built on this machine
 selections:
   scene_camera: oak_d_pro_w_docker
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
@@ -37,13 +40,13 @@ selections:
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge
   orchestrator: orchestrator
-  # Every kitchen engine on its local build (the header says how to build them).
+  # Every engine on its local build (the header says how to build them).
   box_opening: box_opening_local
   # The tupperware grab (engines #140's hybrid route; its settings under overrides).
   grab_container: grab_container_local
   fridge: fridge_hook_local
-  feeding: rammp_feeding_latest
-  drinking: rammp_drinking_latest
+  feeding: rammp_feeding_local
+  drinking: rammp_drinking_local
   microwave: microwave_local
   # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
   # the tap has two engines answering (#241).

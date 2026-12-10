@@ -369,7 +369,7 @@ def test_demo_launch_local_is_the_dev_profile_on_local_engine_builds_with_no_bag
             "pull_policy": None,
         }
         assert local_alt.get("params") == dev_alt.get("params")
-    # Every kitchen engine the dev profile runs on :dev is on its local build here.
+    # Every kitchen engine the dev profile runs on :dev, and feeding and drinking, are on local builds here.
     assert swapped == {
         n
         for n, a in dev["selections"].items()
@@ -378,7 +378,7 @@ def test_demo_launch_local_is_the_dev_profile_on_local_engine_builds_with_no_bag
         .get("image", "")
         .startswith("ghcr.io/rammp-org/rammp-kitchen-capability-engines/")
         and a.endswith("_dev")
-    }
+    } | {"feeding", "drinking"}
     recording = [
         n
         for n, a in local["selections"].items()

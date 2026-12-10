@@ -3251,6 +3251,8 @@ nodes:
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             # Every run's folder (run.jsonl, console.log, bag/), kept on the host's disk, across reboots.
             - /home/snorlax/daily/data/button_press:/button_press_data
+          # The GPU for the button model, through JetPack's NVIDIA runtime, not --gpus (as microwave_dev).
+          runtime: nvidia
         params:
           # false: every action is a dry run (detect, plan, gate; nothing moves) and its result says so.
           # Defaults to true (armed): bring it up only with someone on the e-stop.

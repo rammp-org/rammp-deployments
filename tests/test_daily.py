@@ -282,7 +282,7 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    assert len(values) == 11
+    assert len(values) == 17
     assert not any(values.values())
 
 
@@ -344,3 +344,54 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
         }
 
     assert rest(_profile(DEMO)) == rest(_profile(DEMO_DEV))
+
+
+LOCAL = "demo_launch_local"
+
+
+def test_demo_launch_local_is_the_dev_profile_on_local_engine_builds_with_no_bags():
+    dev, local = _profile(DEMO_DEV), _profile(LOCAL)
+    swapped = {
+        n for n in dev["selections"] if dev["selections"][n] != local["selections"][n]
+    }
+    assert local["selections"].keys() == dev["selections"].keys()
+    for name in swapped:
+        local_alt, dev_alt = (
+            alt(name, local["selections"][name]),
+            alt(name, dev["selections"][name]),
+        )
+        assert local_alt["container"]["image"].endswith(":local")
+        assert local_alt["container"]["pull_policy"] == "never"
+        # Only the image differs from the dev alternative.
+        assert {**local_alt["container"], "image": None, "pull_policy": None} == {
+            **dev_alt["container"],
+            "image": None,
+            "pull_policy": None,
+        }
+        assert local_alt.get("params") == dev_alt.get("params")
+    # Every kitchen engine the dev profile runs on :dev, and feeding and drinking, are on local builds here.
+    assert swapped == {
+        n
+        for n, a in dev["selections"].items()
+        if alt(n, a)
+        .get("container", {})
+        .get("image", "")
+        .startswith("ghcr.io/rammp-org/rammp-kitchen-capability-engines/")
+        and a.endswith("_dev")
+    } | {"feeding", "drinking"}
+    recording = [
+        n
+        for n, a in local["selections"].items()
+        if "record_bag" in alt(n, a).get("params", {})
+    ]
+    assert recording
+    for name in recording:
+        assert local["overrides"][name]["record_bag"] is False
+    # Bags aside, the same overrides as the dev profile.
+    assert {
+        n: {k: v for k, v in p.items() if k != "record_bag"}
+        for n, p in local["overrides"].items()
+    } == {
+        n: {k: v for k, v in p.items() if k != "record_bag"}
+        for n, p in dev["overrides"].items()
+    }

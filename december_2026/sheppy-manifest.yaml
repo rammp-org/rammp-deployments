@@ -2686,9 +2686,10 @@ nodes:
         kind: docker
         ros_node_name: fridge
         container: &fridge_hook_container
-          # Gen 1.5 hook build with the line-up guide's floor-box view (engines 258ed80e, #215; the wrist line-up
-          # #176/#180 and the grip check #144 before it).
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:c2f0b4bcc43f78c45d143f45a3b56268dfe4880f390686cff868382760fca46a
+          # Gen 1.5 hook build with the line-up guide placed by its first handle look (engines fd794911, #220), its
+          # floor-box view (#215), and a finished close clearing the door's record (#226); the wrist line-up
+          # #176/#180 and the grip check #144 before them.
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:3fcefc55c04d8a22061d4a21065aa67e00c13383e08003a538a33fd1b7aac00d
           network_mode: host
           ipc: host
           runtime: nvidia

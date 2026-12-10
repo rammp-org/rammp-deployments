@@ -4635,6 +4635,135 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
 
+  - name: manual_close
+    description: Close the microwave or fridge door by hand -- the arm holds a pose while the user drives the chair to push the door shut (rammp-kitchen-capability-engines)
+    select: single
+    alternatives:
+      # Transcribed from rammp-kitchen-capability-engines' capabilities/manual_close/rammp-alternative.yaml
+      # (and .mock.yaml) at engines dev b3cdec2 (#211), diverging as the fridge node above says.
+      #
+      # Needs arm, arm_state_publisher and planner (nightly: arm_mount frame). No cameras: nothing is seen or
+      # measured. Resources: only `arm`; the user drives the base with the joystick during the action.
+      #
+      # Run ONE manual_close node: two on the same DDS domain both take every goal. There is no allow_execute:
+      # under the orchestrator the UI asks "Is the path clear?" before the arm moves; standalone
+      # (use_orchestrator false) it asks nothing and the arm goes straight out. cuRobo does not know the
+      # microwave or fridge, only the chair and its user. Bring it up only with someone on the e-stop.
+      # Actions microwave_manual_close and fridge_manual_close on /manual_close/execute_action with engine_id
+      # manual_close (the engine's docs/interface.md). It keeps no data folder on the host.
+      - id: manual_close_dev
+        kind: docker
+        ros_node_name: manual_close
+        container:
+          # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
+          # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/manual_close:dev
+          pull_policy: prefer_latest
+          network_mode: host
+          ipc: host
+          # The node's installed executable, as the image's CMD runs it; sheppy appends
+          # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
+          command: ["/module_ws/install/manual_close/lib/manual_close/manual_close_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        params:
+          # false: the engine runs standalone, driven by `ros2 action send_goal`, with no path-clear question;
+          # true: it registers with the orchestrator and waits for it.
+          use_orchestrator: true
+          # The arm's pose while the user drives the chair to push the door shut (rad, J1..J7). microwave_joints is
+          # microwave_place's drive_in_joints (engines #209, gen_1_5); fridge_joints is the same pose until there is
+          # a fridge one. Per robot.
+          microwave_joints: [0.31241, 0.06458, -2.87107, -2.19911, 0.47124, 1.35438, -0.50265]
+          fridge_joints: [0.31241, 0.06458, -2.87107, -2.19911, 0.47124, 1.35438, -0.50265]
+          # cuRobo's speed_scale out to that pose and home (0.01..1).
+          speed_scale: 0.3
+          # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
+          "arm.dt": 0.02
+          "arm.joint_speed": 0.85
+          "arm.cart_speed": 0.16
+          "arm.contact_joint_speed": 0.5
+          "arm.contact_cart_speed": 0.09
+          "arm.min_duration_s": 1.0
+          "arm.cart_step_m": 0.02
+          "arm.cart_step_deg": 5.0
+          "arm.rot_equiv_m": 0.15
+          "arm.max_knot_jump_deg": 20.0
+          "arm.path_tol_rad": 0.15
+          "arm.gripper_force": 0.5
+          "arm.gripper_speed": 0.5
+          "arm.frame": "arm_mount"
+          "arm.go_to_speed_scale": 0.3
+          "arm.go_to_timeout_s": 120.0
+          "arm.go_to_track_m": 0.01
+          "arm.go_to_track_deg": 2.0
+          "arm.max_ik_err": 0.02
+          "arm.max_step_jump_deg": 20.0
+          "arm.max_continuous_delta_deg": 170.0
+          "arm.keep_out_err": 9.0
+          "arm.ik_max_iterations": 200
+          "arm.clearance_query_m": 0.5
+          "arm.fingertip_open_rad": 0.0
+          "arm.finger_closed_rad": 0.7
+          "arm.state_wait_s": 10.0
+          "arm.state_stale_s": 0.5
+          "arm.diagnostics_stale_s": 3.0
+          "arm.goal_accept_s": 5.0
+          "arm.result_margin_s": 30.0
+          "arm.poll_s": 0.01
+          "arm.cancel_settle_s": 0.4
+          "arm.halt_status_wait_s": 0.2
+          "arm.planner_wait_s": 5.0
+          "arm.go_to_settle_s": 0.3
+          "arm.gripper_period_s": 0.02
+          "arm.gripper_moved": 0.002
+          "arm.gripper_judge_after_s": 0.5
+          "arm.gripper_still_s": 0.3
+          "arm.plan_timeout_s": 30.0
+          "arm.service_wait_s": 5.0
+          "arm.service_call_s": 10.0
+          "arm.stream_timeout_s": 0.1
+          "arm.publisher_match_s": 1.0
+          "arm.close_stream_wait_s": 1.0
+          "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
+          "arm.mock_urdf": ""
+          # Direct engine<->UI-bridge wiring (the engine's docs/interface.md, Parameters).
+          ui_bridge_node_name: ui_bridge_node
+        publishes: [/manual_close/status]
+        subscribes:
+          # self.arm, for the moves (go_to_joint_config, go_to_preset)
+          - /joint_states
+          - /ee_state
+          - /gripper_state
+          - /control_status
+      - id: manual_close_mock
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/manual_close:dev
+          network_mode: host
+          ipc: host
+          # To give make_sim() a model, append "mock_urdf:=/path/to/robot.urdf" (arm.mock_urdf).
+          command: ["ros2", "launch", "manual_close", "manual_close.launch.py", "mock:=true"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        # No `params:` here: they would need the node's executable as the command, and this fragment uses `ros2 launch`
+        # for mock:=true.
+        publishes: [/manual_close/status]
+        subscribes:
+          - /joint_states
+          - /ee_state
+          - /gripper_state
+          - /control_status
+
   - name: fridge_peering_mode
     description: Fridge peering -- look inside the open fridge with the wrist camera (joystick) and take a container out (rammp-kitchen-capability-engines)
     select: single

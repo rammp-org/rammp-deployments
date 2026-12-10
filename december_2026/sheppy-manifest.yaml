@@ -2211,7 +2211,7 @@ nodes:
     description: Robot-assisted drinking -- a capability engine the orchestrator drives, one sip per action
     select: single
     alternatives:
-      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.2.43, rammp-org/rammp-drinking), which
+      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.2.44, rammp-org/rammp-drinking), which
       # vendors rammp-feeding's source (ddc9191) into its own image. A release pin, as feeding's. Diverges from the fragment as feeding
       # does (fleet DDS, registry spelled out, no planner mount: its boxes go over /rammp_curobo/update_scene, as
       # feeding's do, #271).
@@ -2229,7 +2229,7 @@ nodes:
       - id: rammp_drinking_docker
         kind: docker
         container: &drinking_container
-          image: ghcr.io/rammp-org/rammp-drinking:0.2.43   # GHCR (the rammp-org fork), arm64
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.44   # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -2275,7 +2275,7 @@ nodes:
           - /reset
       # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
       # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
-      # pull fails). The daily profile stays on the 0.2.43 pin above.
+      # pull fails). The daily profile stays on the 0.2.44 pin above.
       - id: rammp_drinking_latest
         kind: docker
         container:
@@ -2290,7 +2290,7 @@ nodes:
       - id: drinking_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-drinking:0.2.43
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.44
           network_mode: host
           ipc: host
           volumes:

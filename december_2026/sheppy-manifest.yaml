@@ -751,10 +751,10 @@ nodes:
       # fragment uses `compose:` against the module's own deploy/compose.yaml,
       # which builds images locally; inline here, per this file's convention.
       #
-      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.3.0 with
-      # RAMMP-CuRobo 2.1.0, no suffix; 2.2.0 sends PlanToPose.preferred_joints
-      # and PlanToJoints.hold, which only cuRobo 2.1.0 plans, so move them
-      # together) and `_nightly` (kinova-arm nightly
+      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.3.2 with
+      # RAMMP-CuRobo 2.2.0, no suffix; 2.2.0 and later send PlanToPose.preferred_joints
+      # and PlanToJoints.hold, which only cuRobo 2.1.0 and later plan, and 2.3.2
+      # builds 2.2.0's interfaces, so move them together) and `_nightly` (kinova-arm nightly
       # channel, rammp-org/rammp-nightly) both read the arm's model from
       # /arm/robot_description, rendered from the active robot's mount.yaml,
       # and take Cartesian goals in arm_mount, so a tilted mount (flatbot,
@@ -776,7 +776,7 @@ nodes:
         # launch, so a params file at startup is the only way it can be set.
         ros_node_name: kinova_gen3_node
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
           # SYS_NICE permits sched_setscheduler; the ulimits are what let it
@@ -1011,14 +1011,14 @@ nodes:
       # profile that pins its versions (0_december_2026_demo_launch). The image
       # is built FROM rammp-base, so it takes the image's Cyclone config plus
       # the robot's interface, like the release driver. The release planner
-      # (curobo_planner, 2.1.0) does not publish /rammp_curobo/collision_model,
+      # (curobo_planner, 2.2.0) does not publish /rammp_curobo/collision_model,
       # so next to it the panel draws no collision overlay.
       - id: kinova_gen3_panel
         kind: docker
         ros_node_name: arm_panel
         container:
           <<: *arm_panel_container
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
           environment:
@@ -1050,7 +1050,7 @@ nodes:
       - id: kinova_gen3_description
         kind: docker
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
           # No RMW_IMPLEMENTATION here: the image is built FROM rammp-base.
@@ -1171,10 +1171,11 @@ nodes:
         kind: docker
         ros_node_name: rammp_curobo
         container:
-          # 2.1.0: plans PlanToPose.preferred_joints and PlanToJoints.hold, which
-          # kinova-gen3-ros2 2.2.0 sends. Its Cyclone config is 2.0.2's (the fleet's,
+          # 2.2.0: plans PlanToPose.preferred_joints and PlanToJoints.hold, which
+          # kinova-gen3-ros2 2.2.0 and later send, and takes an optional seed_traj
+          # (2.2.0; empty plans as 2.1.0 did). Its Cyclone config is 2.0.2's (the fleet's,
           # with no interface of its own), so the robot's file layers onto it.
-          image: ghcr.io/rammp-org/rammp-curobo:2.1.0
+          image: ghcr.io/rammp-org/rammp-curobo:2.2.0
           runtime: nvidia              # JetPack exposes the GPU this way, NOT --gpus
           network_mode: host
           ipc: host

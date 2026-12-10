@@ -15,7 +15,7 @@
 # (alphabetical) profile list.
 #
 # Pinned: the arm, its description and the arm control panel on the
-# kinova-gen3-ros2 2.2.0 release, the planner on RAMMP-CuRobo 2.1.0 (they move
+# kinova-gen3-ros2 2.3.2 release, the planner on RAMMP-CuRobo 2.2.0 (they move
 # together: see the manifest's `arm` node), the UI bridge and the orchestrator
 # on the CI images of one commit (neither has cut a release yet), and the
 # cameras, foxglove, static_tf and perception on the images the manifest already

@@ -108,8 +108,10 @@ overrides:
     wrist_first: false
     line_up_far_m: 0.8
     speed_scale: 0.5
-    mission_frames: true
-    video: true
+    # No captures or video at the demo: each run would keep ~10 MB of frames and an MP4, and encode the MP4
+    # for up to a minute after the run. gen_1_5_full and the dev profile keep both on.
+    mission_frames: false
+    video: false
   grab_container:
     # As in gen_1_5_full.yaml (the reasons are there).
     default_route: hybrid

@@ -70,6 +70,9 @@ selections:
   microwave_grab: microwave_grab_dev
   button_press: button_press_dev
   place_container: place_container_dev
+  # A held drink, put down where the user taps; its own button on the table. Its map is copied to the robot by hand
+  # (the manifest's node); without it the button is unavailable.
+  place_mug: place_mug_dev
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
   go_home: go_home_dev
   # The hook fridge (experimental): the one that has opened this chair's fridge.

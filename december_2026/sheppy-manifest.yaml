@@ -4808,8 +4808,8 @@ nodes:
       # default, so the node comes up armed: bring it up only with someone on the e-stop. Objects on the table are not
       # checked: the user picks the spot.
       #
-      # No profile selects it yet: on 2026-12-10 it placed once on gen_1_5, and once stopped in the carry
-      # (PATH_TOLERANCE_VIOLATED), not yet explained.
+      # On gen_1_5, 2026-12-10: it placed once, and once stopped in the carry holding the drink (PATH_TOLERANCE_VIOLATED),
+      # not yet explained.
       - id: place_mug_dev
         kind: docker
         ros_node_name: place_mug

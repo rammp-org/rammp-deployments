@@ -130,6 +130,9 @@ overrides:
     # The fridge line-up guide before the open (engines #176): on the touchscreen's Open
     # Fridge Door, not the wheelchair-driving one. A no-op on an image without it
     ui_line_up: true
+    # The floor-box view (engines #215): the scene camera with a box on the floor where the chair
+    # has to be (same measurement and words as ghost_top). Older images draw no picture for it
+    ui_line_up_style: floor_box
     record_bag: false
     # No stage view at the demo: it writes each open's planner search and plan to disk and keeps a thread
     # and a subscription up between goals. The dev profile keeps the manifest's.

@@ -412,7 +412,7 @@ nodes:
   # the Jetson reboots, so a `sheppy up` that relaunches it gets an exit 1, not a second stream-on.
   # The marker reaches the next container through `ipc: host`, which these nodes must keep.
   - name: fisheye_front_left
-    description: GMSL fisheye, front, left (port 5)
+    description: GMSL fisheye, front, left (port 7)
     select: single
     alternatives:
       # Transcribed from rammp-suite-software docker/gmsl/gmsl.yaml (feature/fisheye-bringup-14,
@@ -447,7 +447,7 @@ nodes:
           command: [--ros-args, -r, __node:=fisheye_front_left]
         params: &fisheye_params
           # Which camera: its GMSL port, 0-7. Exits 1 if the port has no camera.
-          port: 5
+          port: 7
           # Capture mode: 1920x1200 is the full sensor. Another aspect ratio (1920x1080, 640x480) needs a
           # calibration at that size: the node refuses one that doesn't match camera_info_url's.
           width: 1920
@@ -501,10 +501,10 @@ nodes:
           - /fisheye_front_right/image_raw/compressed
 
   - name: fisheye_side_left
-    description: GMSL fisheye, side, left (port 6)
+    description: GMSL fisheye, side, left (port 4)
     select: single
     alternatives:
-      # As fisheye_front_left, on port 6.
+      # As fisheye_front_left, on port 4.
       - id: tevs_gmsl_docker
         kind: docker
         container:
@@ -512,7 +512,7 @@ nodes:
           command: [--ros-args, -r, __node:=fisheye_side_left]
         params:
           <<: *fisheye_params
-          port: 6
+          port: 4
         publishes:
           - /fisheye_side_left/image_raw/compressed
           - /fisheye_side_left/camera_info
@@ -545,10 +545,10 @@ nodes:
           - /fisheye_side_right/image_raw/compressed
 
   - name: fisheye_rear_left
-    description: GMSL fisheye, rear, left (port 4)
+    description: GMSL fisheye, rear, left (port 5)
     select: single
     alternatives:
-      # As fisheye_front_left, on port 4.
+      # As fisheye_front_left, on port 5.
       - id: tevs_gmsl_docker
         kind: docker
         container:
@@ -556,7 +556,7 @@ nodes:
           command: [--ros-args, -r, __node:=fisheye_rear_left]
         params:
           <<: *fisheye_params
-          port: 4
+          port: 5
         publishes:
           - /fisheye_rear_left/image_raw/compressed
           - /fisheye_rear_left/camera_info

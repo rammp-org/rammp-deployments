@@ -3467,6 +3467,9 @@ nodes:
           # (cuRobo to the pre-grasp, a streamed push, a streamed raise; engines #140, ec1c25b). streamed is the
           # node's default; a profile sets hybrid for the robot that should use it.
           default_route: streamed
+          # The streamed approach's and raise's speeds x this. 0.7 here and arm.go_to_speed_scale 0.56 below are 70% of
+          # the engine's own values (1.0 and 0.8), which picked the tupperware up too fast on gen_1_5 (2026-12-10).
+          stream_speed_scale: 0.7
           # The approach's angle round the brim from the table's free space (odom3d's /perception/table_clear):
           # the angles in approach_sweep_deg (degrees round the brim from the point nearest the arm's base,
           # counter-clockwise from above; the farthest from 0 first) whose corridor on the table is clear go into
@@ -3501,7 +3504,7 @@ nodes:
           "arm.gripper_force": 0.5
           "arm.gripper_speed": 0.5
           "arm.frame": "arm_mount"
-          "arm.go_to_speed_scale": 0.8
+          "arm.go_to_speed_scale": 0.56
           "arm.go_to_timeout_s": 120.0
           "arm.go_to_track_m": 0.01
           "arm.go_to_track_deg": 2.0

@@ -3883,6 +3883,9 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
             - /home/snorlax/daily/data/microwave_place:/config/microwave_place
+            # The active robot's config, as the planner mounts it: planner_config names its curobo/planner.yaml (the
+            # cavity place shrinks its boxes by that file's padding, and refuses without it).
+            - ./config/robots/current:/config/robot:ro
         params: &microwave_place_params
           ui_bridge_node_name: ui_bridge_node
           record_bag: *record_bags
@@ -3894,8 +3897,8 @@ nodes:
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
-          # flange face to the closed fingertips (m)
-          flange_to_tip: 0.17955
+          # the closed fingertips this far (m) past the tool frame (the engine's tip_past_tool; flange_to_tip is gone)
+          tip_past_tool: 0.05955
           # contact: vz (m/s, + up) back up to this after moving down; 0.0 came 4.5 s late on the flatbot
           vz_stop: -0.01
           # the hold after contact, this far (m) below the contact point, while the gripper opens
@@ -3926,9 +3929,11 @@ nodes:
           # SAM3's prompt for the whole oven (its outside, for the obstacles)
           microwave_prompt: microwave
           # the tool this far (m) over the turntable glass at the end of the line in, then lowered from there
-          above: 0.055
-          # the container's spot this far (m) back from the turntable's middle toward the opening, along the oven's axis
-          closer: 0.02
+          above: 0.09
+          # the container's spot this far (m) back from the turntable's middle toward the opening, along the oven's axis.
+          # 0.035, not 0.02: at 0.02 the wrist camera ends 0.6 cm off the oven's front face over the opening, under
+          # clear_min (twin, rammp-kitchen-capability-engines#235)
+          closer: 0.035
           # the hand's heading off the oven's axis (deg, + = left), tried in this order; the first that passes wins
           heading_offsets_deg: [0.0]
           # before the transit, the hand moved this far (cm) level to its left (- = right), tried in this order
@@ -4041,6 +4046,7 @@ nodes:
           - /tf_static
           - /scene_camera/depth/image_rect_raw
           - /scene_camera/color/camera_info
+          - /scene_camera/color/image_raw
           - /perception/object_detections_3d
           - /wrist_camera/color/image_raw
           - /wrist_camera/depth/image_rect_raw

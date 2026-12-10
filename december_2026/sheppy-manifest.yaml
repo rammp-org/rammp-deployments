@@ -4652,6 +4652,7 @@ nodes:
         container:
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode:local
           pull_policy: never
+          runtime: nvidia
           network_mode: host
           ipc: host
           # The node's installed executable, as the image's CMD runs it; sheppy appends

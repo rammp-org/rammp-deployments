@@ -2073,7 +2073,8 @@ nodes:
       # The same orchestrator at a fixed image, for a profile that pins its versions
       # (0_december_2026_demo_launch). rammp-orchestrator has no release yet, so this is the image
       # its CI built for dev 94c6fa7 (rammp-orchestrator#42, 2026-12-10; CI green): it runs go_home's
-      # actions with nothing selected, for the touchscreen's Home and gripper buttons.
+      # actions with nothing selected, for the touchscreen's Home and gripper buttons. It also drops an
+      # object unseen for ten minutes from the world state (#37), a held one too.
       - id: orchestrator_pinned
         kind: docker
         ros_node_name: rammp_orchestrator
@@ -3984,6 +3985,16 @@ nodes:
           impedance_speed: 0.08
           # after closing: straight up this far (m), then the level line back out
           take_lift: 0.03
+          # The manual place (engines #209): the arm's pose with the held container out in front of the chair, at the
+          # height it goes into the microwave at (rad, J1..J7). Per robot and microwave: found by hand on gen_1_5.
+          drive_in_joints: [0.31241, 0.06458, -2.87107, -2.19911, 0.47124, 1.35438, -0.50265]
+          # ... then lowered at most this far (m), at this speed (m/s; over 0.03 is refused).
+          drive_in_lower_m: 0.08
+          drive_in_lower_speed: 0.015
+          # ... then, once the driver has reversed this far (m, /base/odom), the empty arm goes home (0 = it stays);
+          # waited for at most this long (s).
+          drive_in_retract_m: 0.25
+          drive_in_retract_timeout_s: 120.0
           # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
           "arm.tool_z": 0.12
           "arm.dt": 0.02

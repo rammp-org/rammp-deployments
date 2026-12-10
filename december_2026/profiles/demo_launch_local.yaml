@@ -17,6 +17,8 @@
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
 #   sheppy up demo_launch_local --manifest december_2026/sheppy-manifest.yaml
+# Then the Home and gripper buttons' windows, from a checkout of rammp-kitchen-capability-engines:
+#   tools/home_button/start.sh <go_home image> <docker options>       # its README.md
 #
 # Attended only: this starts a driver that can move the arm (CONTRIBUTING.md). The safety notes in
 # 0_december_2026_demo_launch_dev.yaml's header (orchestrator, arm control panel, armed engines,

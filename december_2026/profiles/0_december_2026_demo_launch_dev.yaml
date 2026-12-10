@@ -83,6 +83,8 @@ selections:
   microwave_grab: microwave_grab_dev
   button_press: button_press_dev
   place_container: place_container_dev
+  # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
+  go_home: go_home_dev
   # Built on the robot, never pulled (the manifest's node says how). Comes up dry
   # (allow_execute false), unlike the others.
   fridge_peering_mode: fridge_peering_mode_local

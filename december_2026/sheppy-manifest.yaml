@@ -776,7 +776,7 @@ nodes:
         # launch, so a params file at startup is the only way it can be set.
         ros_node_name: kinova_gen3_node
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
           network_mode: host
           ipc: host
           # SYS_NICE permits sched_setscheduler; the ulimits are what let it
@@ -1018,7 +1018,7 @@ nodes:
         ros_node_name: arm_panel
         container:
           <<: *arm_panel_container
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
           environment:
@@ -1050,7 +1050,7 @@ nodes:
       - id: kinova_gen3_description
         kind: docker
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.0
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
           network_mode: host
           ipc: host
           # No RMW_IMPLEMENTATION here: the image is built FROM rammp-base.

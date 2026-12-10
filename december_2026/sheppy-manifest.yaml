@@ -1595,6 +1595,7 @@ nodes:
           image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-e9f72e550a4c4680c68807b2407920719935a79a
           network_mode: host
           ipc: host
+          runtime: nvidia
           user: "1000:1000"
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
@@ -2110,6 +2111,7 @@ nodes:
           image: ghcr.io/rammp-org/rammp-feeding:0.8.57    # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
+          runtime: nvidia
           user: "1000:1000"
           # State across runs (patterns/storing-state-across-runs): local.yaml, the captured poses, the wrist camera's
           # measured mount, the scene camera's measured pose and latest reading. The run record beside it (only with
@@ -2359,6 +2361,7 @@ nodes:
           pull_policy: prefer_latest
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/fridge/lib/fridge/fridge_node"]
@@ -2521,6 +2524,7 @@ nodes:
           pull_policy: never
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/fridge/lib/fridge/fridge_node"]
@@ -2683,6 +2687,7 @@ nodes:
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:75afa5a94c8cefadee107ec2041f4d4df3149e06391a71179d5e4f7e327b95e6
           network_mode: host
           ipc: host
+          runtime: nvidia
           # Runs the same node as the image's CMD, without the launch file. sheppy
           # appends `--ros-args --params-file` to the command; with no command, those
           # args replace the CMD and the node never starts. Run the node's executable
@@ -3010,6 +3015,7 @@ nodes:
           pull_policy: prefer_latest
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/box_opening/lib/box_opening/box_opening_node"]
@@ -4032,6 +4038,7 @@ nodes:
           pull_policy: prefer_latest
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/microwave_grab/lib/microwave_grab/microwave_grab_node"]
@@ -4656,6 +4663,7 @@ nodes:
           pull_policy: never
           network_mode: host
           ipc: host
+          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/fridge_peering_mode/lib/fridge_peering_mode/fridge_peering_mode_node"]

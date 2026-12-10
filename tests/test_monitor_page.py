@@ -8,9 +8,16 @@ The records are written here as the monitor writes them (tests/test_monitor.py c
 
 from __future__ import annotations
 
+import gzip
+import hashlib
+import hmac
 import json
 import re
+import shutil
+import subprocess
 from pathlib import Path
+
+import pytest
 
 from conftest import load_script
 
@@ -208,3 +215,56 @@ def test_the_page_has_a_failed_runs_reasons_the_engines_answer_first(tmp_path):
         ["log", "stopped short"],
     ]
     assert "reasons" not in fine
+
+
+needs_openssl = pytest.mark.skipif(
+    not shutil.which("openssl"), reason="no openssl here"
+)
+
+
+@needs_openssl
+def test_the_encrypted_data_opens_with_the_key_the_way_the_page_opens_it(tmp_path):
+    """What monitor_page.html's decrypt does, done here: the check, the keys, AES, gunzip."""
+    key_file = tmp_path / "page.key"
+    key_file.write_text("a-key-for-the-link\nnot part of the key\n")
+    plain = b'{"days":[]}\n' * 50
+    sealed = page.encrypt(plain, key_file)
+    assert sealed == page.encrypt(plain, key_file)  # the same records: the same file
+    assert sealed != page.encrypt(plain + b" ", key_file)
+    assert plain not in sealed and sealed[:8] == b"Salted__"
+
+    key = b"a-key-for-the-link"
+    body, check = sealed[:-32], sealed[-32:]
+    mac_key = hashlib.sha256(page.MAC_LABEL + key).digest()
+    assert hmac.compare_digest(check, hmac.new(mac_key, body, hashlib.sha256).digest())
+    bits = hashlib.pbkdf2_hmac("sha256", key, body[8:16], page.KEY_ROUNDS, 48)
+    packed = subprocess.run(
+        ["openssl", "enc", "-d", "-aes-256-cbc", "-K", bits[:32].hex()]
+        + ["-iv", bits[32:].hex()],
+        input=body[16:],
+        capture_output=True,
+        check=True,
+    ).stdout
+    assert gzip.decompress(packed) == plain
+
+    other = tmp_path / "other.key"
+    other.write_text("another-key\n")
+    assert page.encrypt(plain, other)[-32:] != check
+    (tmp_path / "empty.key").write_text("\n")
+    with pytest.raises(SystemExit):
+        page.encrypt(plain, tmp_path / "empty.key")
+
+
+@needs_openssl
+def test_a_site_has_its_data_plain_or_encrypted_never_both(tmp_path):
+    monitor, site = tmp_path / "monitor", tmp_path / "site"
+    record_session(monitor / "2026-12-09" / "dry_run_1", "2026-12-09")
+    key_file = tmp_path / "page.key"
+    key_file.write_text("a-key\n")
+    page.build([monitor], site)
+    assert (site / "data.json").exists() and not (site / "data.enc").exists()
+    page.build([monitor], site, key_file)
+    assert (site / "data.enc").exists() and not (site / "data.json").exists()
+    assert b"dry_run_1" not in (site / "data.enc").read_bytes()
+    page.build([monitor], site)
+    assert (site / "data.json").exists() and not (site / "data.enc").exists()

@@ -2,6 +2,7 @@
 """Build the monitor's web page from what the monitor recorded (scripts/monitor.py).
 
     python3 scripts/monitor_page.py build --from <folder of days> [--from ...] --to <site folder>
+                                          [--key <key file>]
 
 A folder of days is the monitor's output, <YYYY-MM-DD>/<label>/ (on the robot,
 /home/snorlax/daily/data/monitor), or a copy of it. More than one may be given: the task
@@ -10,19 +11,29 @@ index.html (scripts/monitor_page.html, as it is) and data.json, which that page 
 per session, the task runs and their phases, each engine container's load idle and busy, the
 idle alerts, and what was running (images, firmware) with what differs from the session before.
 
-data.json holds nothing of when it was built, so building twice from the same records gives the
-same file: scripts/monitor_publish.sh pushes it only when it changed.
+With --key the data is written as data.enc in place of data.json: the same JSON, gzipped and
+encrypted with the key in that file, so that a site anyone can fetch shows its records only to
+someone holding the key. The page takes the key from the link (…/monitor/#<key>) and decrypts
+in the browser; `encrypt` says how the file is laid out.
 
-Standard library only: it runs wherever the records were copied to, not in the robot's stack.
+Neither file holds anything of when it was built, so building twice from the same records
+gives the same file: scripts/monitor_publish.sh pushes it only when it changed.
+
+Standard library only, and the openssl command for --key: it runs wherever the records were
+copied to, not in the robot's stack.
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import gzip
+import hashlib
+import hmac
 import json
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -33,6 +44,10 @@ import task_timer
 
 PAGE = Path(__file__).with_name("monitor_page.html")
 DATA_NAME = "data.json"
+ENCRYPTED_NAME = "data.enc"
+# The page (monitor_page.html: decrypt) derives the same keys the same way.
+KEY_ROUNDS = 100000
+MAC_LABEL = b"rammp-monitor-mac:"
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 VERSIONS_CSV = (
     "versions.csv"  # monitor.py's, which this cannot import: that one needs ROS
@@ -221,13 +236,63 @@ def site_data(roots: list[Path]) -> dict:
     }
 
 
-def build(roots: list[Path], site: Path) -> dict:
+def read_key(key_file: Path) -> str:
+    """The key: the key file's first line (what the link carries after its #)."""
+    lines = key_file.read_text().splitlines()
+    if not lines or not lines[0].strip():
+        raise SystemExit(f"{key_file}: no key in it")
+    return lines[0].strip()
+
+
+def encrypt(plain: bytes, key_file: Path) -> bytes:
+    """`plain`, gzipped and encrypted with the key in `key_file`, for the page to decrypt.
+
+    The layout is what `openssl enc -aes-256-cbc -pbkdf2` writes, then a check on it:
+        "Salted__", 8 bytes of salt, the AES-256-CBC ciphertext (PKCS#7 padded), and
+        32 bytes of HMAC-SHA256 over all of that.
+    The AES key and IV are PBKDF2-HMAC-SHA256 of the key text with that salt (KEY_ROUNDS
+    rounds, 48 bytes: key then IV); the HMAC's key is SHA-256 of MAC_LABEL and the key text.
+    The salt is taken from the data (an HMAC of it), not drawn at random: the same records
+    encrypt to the same bytes, and different records never share a salt's key and IV.
+    """
+    key = read_key(key_file).encode()
+    mac_key = hashlib.sha256(MAC_LABEL + key).digest()
+    packed = gzip.compress(plain, mtime=0)
+    salt = hmac.new(mac_key, b"salt:" + packed, hashlib.sha256).digest()[:8]
+    try:
+        sealed = subprocess.run(
+            ["openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-md", "sha256"]
+            + ["-iter", str(KEY_ROUNDS), "-S", salt.hex(), "-pass", f"file:{key_file}"],
+            input=packed,
+            capture_output=True,
+            check=True,
+        ).stdout
+    except FileNotFoundError:
+        raise SystemExit("--key needs the openssl command, which is not here") from None
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(
+            f"openssl could not encrypt: {e.stderr.decode().strip()}"
+        ) from e
+    if not sealed.startswith(
+        b"Salted__"
+    ):  # an openssl given -S may leave the header out
+        sealed = b"Salted__" + salt + sealed
+    return sealed + hmac.new(mac_key, sealed, hashlib.sha256).digest()
+
+
+def build(roots: list[Path], site: Path, key_file: Path | None = None) -> dict:
+    """Write the site: the page, and its data, encrypted when a key file is given. The other
+    form of the data, left by an earlier build, is removed: a site never has both."""
     data = site_data(roots)
     site.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(PAGE, site / "index.html")
-    (site / DATA_NAME).write_text(
-        json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n"
-    )
+    plain = (json.dumps(data, separators=(",", ":"), sort_keys=True) + "\n").encode()
+    if key_file is None:
+        (site / DATA_NAME).write_bytes(plain)
+        (site / ENCRYPTED_NAME).unlink(missing_ok=True)
+    else:
+        (site / ENCRYPTED_NAME).write_bytes(encrypt(plain, key_file))
+        (site / DATA_NAME).unlink(missing_ok=True)
     return data
 
 
@@ -244,8 +309,13 @@ def main(argv: list[str]) -> int:
         help="a folder of days (the monitor's output); repeat for more",
     )
     make.add_argument("--to", dest="site", type=Path, required=True)
+    make.add_argument(
+        "--key",
+        type=Path,
+        help="a file whose first line is the key: write data.enc, encrypted with it",
+    )
     args = parser.parse_args(argv)
-    data = build(args.roots, args.site)
+    data = build(args.roots, args.site, args.key)
     sessions = sum(len(day["sessions"]) for day in data["days"])
     print(f"{args.site}: {len(data['days'])} days, {sessions} sessions")
     return 0

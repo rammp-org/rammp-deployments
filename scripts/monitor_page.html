@@ -1,7 +1,8 @@
 <!doctype html>
 <!-- The monitor's page. scripts/monitor_page.py copies it, as it is, next to the data.json it
-     reads; scripts/monitor_publish.sh puts both on the site. It asks for nothing but that file
-     and its two fonts. Every text from data.json goes through esc() before it is HTML. -->
+     reads (data.enc when the site is encrypted: the key comes in the link, after its #, and
+     never leaves the browser); scripts/monitor_publish.sh puts both on the site. It asks for
+     nothing but that file and its two fonts. Every text from data.json goes through esc() before it is HTML. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -74,6 +75,8 @@ td.none{color:var(--mute)}
 .pick select{font:600 16px Inter,sans-serif;color:var(--fieldink);background:transparent;border:1.5px solid var(--fieldink);border-radius:4px;padding:6px 10px;max-width:100%}
 .pick option{color:#111;background:#fff}
 .picks{display:grid;gap:10px}
+#keyForm input,#keyForm button{font:500 16px Inter,sans-serif;color:var(--fieldink);background:transparent;border:1.5px solid var(--fieldink);border-radius:4px;padding:6px 10px;max-width:100%}
+#keyForm button{font-weight:600;cursor:pointer}
 .picks label{min-width:4.2em}
 .pick small{opacity:.8}
 .trend td.cell{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -108,6 +111,7 @@ td.why .log{color:var(--mute)}
     <div class="big" id="okBig"></div>
     <p id="panelText"></p>
     <div class="figs" id="figs"></div>
+    <form class="pick" id="keyForm" hidden><label for="key">Key</label><input id="key" type="password" autocomplete="off" size="24"><button>Open</button></form>
   </div>
   <div class="strip">
     <h2>Every attempt, by task</h2>
@@ -376,16 +380,57 @@ $("session").addEventListener("change", e => {
   show();
 });
 
+// data.enc (scripts/monitor_page.py: encrypt says how it is laid out) with the key the link
+// carries after its #, or the one this browser opened the page with before. Null: no key, or
+// not this file's.
+const KEY_ROUNDS = 100000, MAC_LABEL = "rammp-monitor-mac:";
+let keyText = decodeURIComponent(location.hash.slice(1));
+try { keyText = keyText || localStorage.getItem("monitorKey") || ""; } catch {}
+
+async function decrypt(sealed) {
+  if (!keyText || sealed.length < 48) return null;
+  const text = new TextEncoder(), body = sealed.slice(0, -32);
+  const macKey = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", text.encode(MAC_LABEL + keyText)), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  if (!await crypto.subtle.verify("HMAC", macKey, sealed.slice(-32), body)) return null;
+  const secret = await crypto.subtle.importKey("raw", text.encode(keyText), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: body.slice(8, 16), iterations: KEY_ROUNDS, hash: "SHA-256" }, secret, 384));
+  const aes = await crypto.subtle.importKey("raw", bits.slice(0, 32), "AES-CBC", false, ["decrypt"]);
+  const packed = await crypto.subtle.decrypt({ name: "AES-CBC", iv: bits.slice(32) }, aes, body.slice(16));
+  const plain = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return JSON.parse(await new Response(plain).text());
+}
+
+// The records: data.enc where the site is encrypted, else data.json.
+async function load() {
+  const sealed = await fetch("data.enc", { cache: "no-store" });
+  if (sealed.ok) {
+    const found = await decrypt(new Uint8Array(await sealed.arrayBuffer()));
+    if (found) { try { localStorage.setItem("monitorKey", keyText); } catch {} }
+    return found;
+  }
+  const plain = await fetch("data.json", { cache: "no-store" });
+  if (!plain.ok) throw new Error(`data.json: ${plain.status}`);
+  return plain.json();
+}
+
+$("keyForm").addEventListener("submit", e => {
+  e.preventDefault();
+  location.hash = encodeURIComponent($("key").value.trim());
+  location.reload();
+});
+
 message("Loading…");
-fetch("data.json", { cache: "no-store" }).then(r => {
-  if (!r.ok) throw new Error(r.status);
-  return r.json();
-}).then(found => {
+load().then(found => {
+  if (!found) {
+    message(keyText ? "That key does not open these records. Paste the key, or open the link you were sent." : "These records are private. Open the link you were sent, or paste its key.");
+    $("keyForm").hidden = false;
+    return;
+  }
   data = found;
   docs = data.days.map(d => toDoc(d, null));
   mon = data.days.flatMap(d => d.sessions.filter(s => s.versions.length || s.load.length).map(s => ({ ...s, day: d.day, idle_cpu_limit: data.idle_cpu_limit })));
   show();
-}).catch(e => message(`The records could not be loaded (data.json: ${e.message}).`));
+}).catch(e => message(`The records could not be loaded (${e.message}).`));
 }
 </script>
 </body>

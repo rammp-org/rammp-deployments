@@ -7,6 +7,15 @@
 #                                         # publish runs this)
 #   scripts/monitor_publish.sh            # elsewhere: copy the records from the robot over SSH
 #   scripts/monitor_publish.sh --dry-run  # build, push nothing; prints the folder (with either)
+#   scripts/monitor_publish.sh --link     # print the link to send people, and nothing else
+#
+# The repository is public, so the records are pushed encrypted (scripts/monitor_page.py says
+# how) and the page shows them only to someone whose link carries the key:
+#   https://rammp-org.github.io/rammp-deployments/monitor/#<key>
+# The key is the first line of the key file, made at the first publish and readable only by its
+# owner. Every machine that publishes needs the same file (copy it there; never commit it): a
+# publish with another key replaces the records with ones the links already sent cannot open.
+# To shut out everyone holding the old link, delete the key file, publish, and send the new link.
 #
 # It pushes only when the page or its data changed, and builds from every record there is, so
 # a run that could not push (the robot off the internet, as when it is its own access point)
@@ -23,24 +32,41 @@
 #                        rammp-deployments over SSH when this is a copy outside a checkout)
 #   MONITOR_PAGE_CACHE   where the copy of the records and of the branch are kept
 #                        (default ~/.cache/rammp-monitor)
+#   MONITOR_PAGE_KEY     the key file (default ~/.config/rammp-monitor/page.key)
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 robot=${MONITOR_ROBOT:-snorlax@snorlax.local}
 dirs=${MONITOR_ROBOT_DIRS:-/home/snorlax/daily/data/monitor /home/snorlax/daily/data/task_times}
 cache=${MONITOR_PAGE_CACHE:-$HOME/.cache/rammp-monitor}
+key=${MONITOR_PAGE_KEY:-$HOME/.config/rammp-monitor/page.key}
+page=https://rammp-org.github.io/rammp-deployments/monitor/
 branch=gh-pages
-push=1 here_records=0
+push=1 here_records=0 link=0
 for arg in "$@"; do
     case $arg in
     --dry-run) push=0 ;;
     --here) here_records=1 ;;
+    --link) link=1 ;;
     *)
         echo "monitor_publish: unknown argument '$arg'" >&2
         exit 2
         ;;
     esac
 done
+if [ ! -s "$key" ]; then
+    [ "$link" = 0 ] || {
+        echo "monitor_publish: no key yet ($key): publish first" >&2
+        exit 1
+    }
+    mkdir -p "$(dirname "$key")"
+    (umask 077 && head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=\n' >"$key" && echo >>"$key")
+    echo "monitor_publish: made a new key, $key (the link: $0 --link)"
+fi
+if [ "$link" = 1 ]; then
+    echo "$page#$(head -n1 "$key")"
+    exit 0
+fi
 ssh_opts="-o BatchMode=yes -o ConnectTimeout=10"
 # No push or fetch waits on a network that is not there for longer than this.
 export GIT_SSH_COMMAND="ssh $ssh_opts"
@@ -78,33 +104,29 @@ site=$cache/site
 url=${MONITOR_PAGE_REMOTE:-$(git -C "$here" remote get-url origin 2>/dev/null || true)}
 url=${url:-git@github.com:rammp-org/rammp-deployments.git}
 mkdir -p "$cache"
-if [ ! -d "$site/.git" ]; then
-    rm -rf "$site"
-    found=0
-    net git ls-remote --exit-code --heads "$url" "$branch" >/dev/null || found=$?
-    if [ "$found" = 0 ]; then
-        net git clone --quiet --single-branch --branch "$branch" "$url" "$site"
-    elif [ "$found" = 2 ]; then # reached, and it has no such branch yet
-        git init --quiet "$site"
-        git -C "$site" checkout --quiet --orphan "$branch"
-        git -C "$site" remote add origin "$url"
-    else
-        echo "monitor_publish: $url unreachable, nothing published" >&2
-        exit 1
-    fi
-else
+found=0
+net git ls-remote --exit-code --heads "$url" "$branch" >/dev/null || found=$?
+if [ "$found" = 0 ] && [ -d "$site/.git" ]; then
     git -C "$site" remote set-url origin "$url"
-    net git -C "$site" fetch --quiet origin "$branch" || {
-        echo "monitor_publish: $url unreachable, nothing published" >&2
-        exit 1
-    }
-    git -C "$site" reset --quiet --hard FETCH_HEAD
+    net git -C "$site" fetch --quiet origin "$branch"
+    git -C "$site" checkout --quiet -B "$branch" FETCH_HEAD
+elif [ "$found" = 0 ]; then
+    rm -rf "$site"
+    net git clone --quiet --single-branch --branch "$branch" "$url" "$site"
+elif [ "$found" = 2 ]; then # reached, and it has no such branch (yet, or any more): start one
+    rm -rf "$site"
+    git init --quiet "$site"
+    git -C "$site" checkout --quiet --orphan "$branch"
+    git -C "$site" remote add origin "$url"
+else
+    echo "monitor_publish: $url unreachable, nothing published" >&2
+    exit 1
 fi
 # A machine with no git identity of its own (the robot) commits as its monitor.
 git -C "$site" config user.name >/dev/null || git -C "$site" config user.name "$(hostname) monitor"
 git -C "$site" config user.email >/dev/null || git -C "$site" config user.email "monitor@$(hostname)"
 
-python3 "$here/monitor_page.py" build "${from[@]}" --to "$site/monitor"
+python3 "$here/monitor_page.py" build "${from[@]}" --to "$site/monitor" --key "$key"
 touch "$site/.nojekyll"
 [ -e "$site/index.html" ] || cat >"$site/index.html" <<'HTML'
 <!doctype html>

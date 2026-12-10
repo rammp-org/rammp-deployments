@@ -2109,7 +2109,6 @@ nodes:
         kind: docker
         container: &feeding_container
           image: ghcr.io/rammp-org/rammp-feeding:0.8.70    # GHCR (the rammp-org fork), arm64
-          runtime: nvidia              # JetPack exposes the GPU for TensorRT fork-holder & bowl detectors, NOT --gpus
           network_mode: host
           ipc: host
           runtime: nvidia

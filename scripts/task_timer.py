@@ -485,6 +485,16 @@ def feedback_message():
     return ExecuteAction.Impl.FeedbackMessage
 
 
+def execute_action():
+    """The engines' action type (its result service is how the monitor asks why a run
+    failed), or None where rammp_orchestrator_interfaces is not installed."""
+    try:
+        from rammp_orchestrator_interfaces.action import ExecuteAction
+    except ImportError:
+        return None
+    return ExecuteAction
+
+
 def time_bag(bag: Path) -> tuple[list[Run], list[Run], bool]:
     """A rosbag's (directory's) finished runs, the runs it ends in the middle of, and whether it gave phases."""
     import rosbag2_py

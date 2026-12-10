@@ -384,6 +384,50 @@ def _p95(values: list[float]) -> float:
     return ordered[min(len(ordered) - 1, round(0.95 * (len(ordered) - 1)))]
 
 
+def read_samples(
+    files: list[Path],
+) -> dict[tuple[str, str], dict[str, list[tuple[float, float]]]]:
+    """(engine, container) -> "idle" | "busy" | "unknown" -> its (cpu %, memory MB) samples."""
+    by: dict[tuple[str, str], dict[str, list[tuple[float, float]]]] = {}
+    for found in files:
+        with found.open(newline="") as f:
+            for row in csv.DictReader(f):
+                kind = row["state"] if row["state"] in ("idle", "unknown") else "busy"
+                samples = by.setdefault((row["engine"], row["container"]), {})
+                samples.setdefault(kind, []).append(
+                    (float(row["cpu_pct"]), float(row["mem_mb"]))
+                )
+    return by
+
+
+def load_stats(files: list[Path]) -> list[dict]:
+    """Per engine container, the numbers `summary` prints: idle and busy, None when never so."""
+    stats = []
+    for (engine, container), kinds in sorted(read_samples(files).items()):
+        idle, busy = kinds.get("idle", []), kinds.get("busy", [])
+        entry = {"engine": engine, "container": container, "idle": None, "busy": None}
+        if idle:
+            cpu, mems = [c for c, _ in idle], [m for _, m in idle]
+            entry["idle"] = {
+                "min": len(idle) * INTERVAL_S / 60,
+                "cpu": statistics.mean(cpu),
+                "p95": _p95(cpu),
+                "max": max(cpu),
+                "mem_low": min(mems),
+                "mem_high": max(mems),
+            }
+        if busy:
+            cpu = [c for c, _ in busy]
+            entry["busy"] = {
+                "min": len(busy) * INTERVAL_S / 60,
+                "cpu": statistics.mean(cpu),
+                "max": max(cpu),
+                "mem": max(m for _, m in busy),
+            }
+        stats.append(entry)
+    return stats
+
+
 def summary(path: Path, limit: float = IDLE_CPU_LIMIT) -> str:
     """Per engine container: its CPU and memory while idle, and while busy.
 
@@ -396,21 +440,7 @@ def summary(path: Path, limit: float = IDLE_CPU_LIMIT) -> str:
     files = sorted(top.rglob(CSV_NAME))
     if not files:
         raise SystemExit(f"{top}: no {CSV_NAME} in it or in a folder under it")
-    by: dict[tuple[str, str], dict[str, list[tuple[float, float]]]] = {}
-    for found in files:
-        with found.open(newline="") as f:
-            for row in csv.DictReader(f):
-                kind = (
-                    "idle"
-                    if row["state"] == "idle"
-                    else "unknown"
-                    if row["state"] == "unknown"
-                    else "busy"
-                )
-                samples = by.setdefault((row["engine"], row["container"]), {})
-                samples.setdefault(kind, []).append(
-                    (float(row["cpu_pct"]), float(row["mem_mb"]))
-                )
+    by = read_samples(files)
     if not by:
         raise SystemExit(f"{top}: no rows in its {CSV_NAME}")
     head = (

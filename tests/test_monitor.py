@@ -334,7 +334,13 @@ def test_the_node_runs_every_part_from_this_checkout_by_default():
     ]
     volumes = container["volumes"]
     assert "../scripts:/scripts:ro" in volumes
-    for script in ("monitor.py", "task_timer.py", "engine_load.py", "firmware.py"):
+    for script in (
+        "monitor.py",
+        "task_timer.py",
+        "task_reasons.py",
+        "engine_load.py",
+        "firmware.py",
+    ):
         assert (REPO / "scripts" / script).is_file()
     assert "/home/snorlax/daily/data/monitor:/monitor" in volumes
     assert f"/sys/fs/cgroup:{load.CGROUP_ROOT}:ro" in volumes
@@ -478,9 +484,41 @@ def test_the_host_script_labels_sessions_as_the_monitor_does(tmp_path):
     for args in (("help",), ("--help",), ("-h",), ()):
         shown = run(*args)
         assert shown.returncode == 0 and shown.stdout.startswith("Usage: monitor.sh")
-        for command in ("start", "stop", "label", "rename", "status", "summary", "help"):
+        for command in (
+            "start",
+            "dry-run",
+            "stop",
+            "label",
+            "rename",
+            "status",
+            "summary",
+            "publish",
+            "help",
+        ):
             assert f"\n  {command}" in shown.stdout
     assert "Unknown command 'bogus'" in run("bogus").stderr
+
+
+def test_publish_builds_the_page_from_the_robots_own_records(tmp_path):
+    """`publish` runs monitor_publish.sh --here on the monitor's folder and the task timer's."""
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    (scripts / "monitor.sh").write_text(SH.read_text())
+    (scripts / "monitor.sh").chmod(0o755)
+    (scripts / "monitor_publish.sh").write_text(
+        '#!/bin/sh\necho "$@ $MONITOR_ROBOT_DIRS"\n'
+    )
+    (scripts / "monitor_publish.sh").chmod(0o755)
+    data = tmp_path / "data" / "monitor"
+    env = {"PATH": "/usr/bin:/bin", "MONITOR_DIR": str(data), "HOME": str(tmp_path)}
+    ran = subprocess.run(
+        [str(scripts / "monitor.sh"), "publish"],
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == f"--here {data} {data.parent}/task_times\n"
 
 
 @pytest.mark.parametrize("command", [["summary", "--help"], ["next-label", "--help"]])

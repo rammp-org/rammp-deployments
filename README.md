@@ -21,6 +21,7 @@ december_2026/                    the December 2026 deployment
 scripts/                          apply a robot's config to a host; validate the manifests; box a chair scan;
                                   monitor a test session: each engine's task times, its CPU and memory idle
                                   and busy, what ran, and the boards' firmware (the manifest's monitor node)
+                                  and its web page (monitor_publish.sh)
 ```
 
 Robots in `december_2026`:

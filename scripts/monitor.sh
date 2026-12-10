@@ -45,6 +45,8 @@ Commands:
   status                           Show whether it is recording, the label, and today's sessions.
   summary [label] [YYYY-MM-DD]     Show task and phase times, engine load and versions: a session,
                                    or the whole day.
+  publish                          Put the records on the web page (scripts/monitor_publish.sh):
+                                   needs the internet, and leave to push to the page's branch.
   help                             Show this.
 
 Examples:
@@ -125,6 +127,9 @@ stop)
     else
         echo "stopped recording (the monitor was not running)"
     fi
+    ;;
+publish)
+    MONITOR_ROBOT_DIRS="$data $(dirname "$data")/task_times" "$here/monitor_publish.sh" --here
     ;;
 label)
     [ -w "$data/label" ] || { echo "no $data/label yet: run '$0 start' first" >&2; exit 1; }

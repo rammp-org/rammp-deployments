@@ -801,8 +801,11 @@ nodes:
     # and progress; /diagnostics), reads the container list and the host's cgroups, and asks the
     # chair's boards their firmware (a UDP datagram each, never their TCP service link). Engines
     # are found in the graph, so an engine added to a profile is watched with no change here.
-    # Four parts, each a parameter below, all on; a profile's overrides turn one off:
+    # Five parts, each a parameter below, all on; a profile's overrides turn one off:
     #   timing       how long each task and each of its phases took (scripts/task_timer.py)
+    #   reasons      why a run did not succeed: the engine's answer to the goal (error code,
+    #                suggestions), asked for after the run, and the errors its node logged during
+    #                it, from /rosout (scripts/task_reasons.py); needs timing
     #   engine_load  each engine container's CPU and memory with its engine's state, flagging an
     #                engine idle for a minute above idle_cpu_limit (scripts/engine_load.py)
     #   versions     every container's image, build and build time, the commit it was built from
@@ -811,10 +814,11 @@ nodes:
     #   firmware     what the MIB, the HMI and the PACE boards run (version, build time), asked on
     #                the board network at start and at each new session (scripts/firmware.py), in
     #                the session's firmware.json. From the host, now: python3 scripts/firmware.py
-    # Its cost on snorlax, 2026-12-09, eleven engines up (% of one core, steady state): 5.7% and
+    # Its cost on snorlax, 2026-12-10, fourteen engines up (% of one core, steady state): 7.8% and
     # 39 MB with every part on. The node alone, every part off, is 2.1% and 38 MB (ROS and DDS);
-    # on top of that timing adds 1.8%, versions 1.2% (most of it /diagnostics), engine_load 0.3%,
-    # and firmware nothing measurable (a few datagrams a session; 5.4% and 40 MB with it on).
+    # on top of that reasons adds 1.9% (/rosout, and a result client per engine), timing 1.8%,
+    # versions 1.2% (most of it /diagnostics), engine_load 0.3%, and firmware nothing measurable
+    # (a few datagrams a session).
     # Live, on the host: the boards' firmware, and each engine's state, its task and for how long,
     # its CPU and memory:
     #   watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt
@@ -861,6 +865,8 @@ nodes:
           command: ["python3", "-u", "/scripts/monitor.py", "--out", "/monitor"]
         params:
           timing: true
+          # Why a run failed: the engine's error code and the errors it logged (needs timing).
+          reasons: true
           engine_load: true
           versions: true
           firmware: true

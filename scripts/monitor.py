@@ -8,10 +8,13 @@ CPU and memory idle and busy, which software ran, and the chair's boards' firmwa
     python3 scripts/monitor.py next-label /home/snorlax/daily/data/monitor [--prefix dry_run_]
 
 It moves nothing and commands nothing: it listens, reads, and asks the boards what they run.
-Four parts, each a ROS parameter of the node, all on by default (a profile's overrides turn one
+Five parts, each a ROS parameter of the node, all on by default (a profile's overrides turn one
 off):
 
     timing       each engine's runs and their phases (scripts/task_timer.py says how)
+    reasons      why a run did not succeed: the engine's own answer (error code, suggestions),
+                 asked for once the run is over, and the errors its node logged meanwhile
+                 (scripts/task_reasons.py says how); needs timing
     engine_load  each engine container's CPU and memory, and its engine's state at the time,
                  flagging an engine that is idle yet busy (scripts/engine_load.py says how);
                  idle_cpu_limit (% of one core) and load_interval_s tune it
@@ -39,7 +42,9 @@ Everything a session records goes in <out>/<YYYY-MM-DD>/<label>/, the day it beg
 session that goes past midnight stays in one folder (with no day in the label file, today's;
 an emptied label file puts it in the day's folder itself). Nothing is written while recording
 is off. Files there, by part:
-    timing       task_times.txt, task_times.csv, task_phases.csv
+    timing       task_times.txt, task_times.csv, task_phases.csv (and task_times_flagged.csv,
+                 task_phases_flagged.csv: the runs timed while two copies were up)
+    reasons      task_reasons.csv
     engine_load  engine_load.csv, idle_alerts.txt
     versions     versions.txt (what is running now), versions.csv (each change, as it came)
     firmware     firmware.json (each board's version, build time and more, as it answered)
@@ -65,13 +70,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import engine_load  # noqa: E402
 import firmware  # noqa: E402
+import task_reasons  # noqa: E402
 import task_timer  # noqa: E402
 
 LABEL_NAME = "label"
 RECORDING_NAME = "recording"
 NOW_NAME = "now.txt"
-DEFAULT_LABEL = "dry_run_"
-PARTS = ("timing", "engine_load", "versions", "firmware")
+DEFAULT_LABEL = "session_"
+DRY_RUN_LABEL = "dry_run_"
+DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+PARTS = ("timing", "reasons", "engine_load", "versions", "firmware")
+RESULT_SUFFIX = "/execute_action/_action/get_result"
+NOT_SUCCEEDED = ("aborted", "canceled")  # the outcomes an engine has an answer for
 
 STATUS_TOPIC = re.compile(r"^/([A-Za-z0-9_]+)/status$")
 
@@ -311,6 +321,7 @@ def summary(path: Path, idle_cpu_limit: float = engine_load.IDLE_CPU_LIMIT) -> s
     sections = []
     for title, make in (
         ("Tasks", lambda: task_timer.summary(path)),
+        ("Why runs did not succeed", lambda: task_reasons.summary(path)),
         ("Engine load", lambda: engine_load.summary(path, idle_cpu_limit)),
     ):
         try:
@@ -381,6 +392,51 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
             "no rammp_orchestrator_interfaces here: timing tasks, not their phases"
         )
 
+    # reasons: each engine's logged errors, and a client of its result service
+    on["reasons"] = on["reasons"] and on["timing"]
+    errors = task_reasons.EngineErrors()
+    action = task_timer.execute_action() if on["reasons"] else None
+    result_clients: dict = {}
+
+    def on_log(msg) -> None:
+        if msg.level < task_reasons.ERROR_LEVEL:
+            return
+        engine = task_reasons.node_engine(msg.name, engines)
+        if engine is not None:
+            errors.on_log(engine, msg.level, msg.msg, time.monotonic())
+
+    def ask_why(run: task_timer.Run, folder: Path) -> None:
+        """Ask the engine for the goal's result; its answer is written when it comes. Its
+        server holds a finished goal's result for whoever asks: nothing runs again."""
+        client = result_clients.get(run.engine)
+        if client is None or run.goal_id is None or not client.service_is_ready():
+            return
+        request = action.Impl.GetResultService.Request()
+        request.goal_id.uuid = list(run.goal_id)
+        row = run.row()
+
+        def answered(future) -> None:
+            try:
+                result = future.result().result.result
+                rows = task_reasons.result_rows(
+                    row, result.error_code, result.recoverable, list(result.suggestions)
+                )
+                task_reasons.append_rows(folder, rows)
+            except Exception as e:  # noqa: BLE001 - a reason never stops the monitor
+                log.warning(f"no result from {run.engine} for {run.action}: {e}")
+
+        client.call_async(request).add_done_callback(answered)
+
+    def write_reasons(run: task_timer.Run, folder: Path) -> None:
+        lines = errors.take(run.engine, run.start)
+        if run.outcome == "succeeded":
+            return
+        task_reasons.append_rows(
+            folder, task_reasons.log_rows(run.row(), run.start, lines)
+        )
+        if run.outcome in NOT_SUCCEEDED:
+            ask_why(run, folder)
+
     def session() -> Path | None:
         """This session's folder, or None while recording is off."""
         if not recording(out_dir):
@@ -394,8 +450,10 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
             if not recording(out_dir):
                 log.info(f"not recorded (recording is off): {run.engine} {run.action}")
                 continue
-            label = read_label(out_dir)
-            task_timer.write_run(out_dir, run, label)
+            label, day = read_session(out_dir)
+            task_timer.write_run(out_dir, run, label, day)
+            if on["reasons"]:
+                write_reasons(run, session_folder(out_dir))
             log.info((f"[{label}] " if label else "") + run.text().rstrip())
 
     def on_goal_status(engine: str, msg) -> None:
@@ -461,6 +519,10 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
                         lambda m, e=engine: on_feedback(e, m),
                         QoSProfile(depth=50, reliability=ReliabilityPolicy.BEST_EFFORT),
                     )
+            if action is not None:
+                result_clients[engine] = node.create_client(
+                    action.Impl.GetResultService, f"/{engine}{RESULT_SUFFIX}"
+                )
             log.info(f"watching {engine}")
         for engine in engines:
             copies = node.count_publishers(f"/{engine}/status")
@@ -598,6 +660,16 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
     node.create_timer(interval, tick)
     if on["timing"]:
         node.create_timer(0.5, lambda: write_runs(timing.tick(time.monotonic())))
+    if on["reasons"]:
+        from rcl_interfaces.msg import Log
+
+        # Best effort: a log line lost is a reason lost, never a node made to wait.
+        node.create_subscription(
+            Log,
+            "/rosout",
+            on_log,
+            QoSProfile(depth=100, reliability=ReliabilityPolicy.BEST_EFFORT),
+        )
     if on["versions"]:
         from diagnostic_msgs.msg import DiagnosticArray
 

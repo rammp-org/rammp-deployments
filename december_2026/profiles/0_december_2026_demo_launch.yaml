@@ -131,6 +131,9 @@ overrides:
     # #260) refused every place_here on this chair, the spot out of reach straight
     # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
     carry_targets: level
+    # The tupperware goes where the user taps on gen_1_5's preplanned counter map (snorlax:
+    # /home/snorlax/daily/data/place_container/maps/, copied there by hand; without it every tap is refused).
+    place_map: counter_gen15_routes
     record_bag: false
   # No rosbags at the demo: record_bag false on every selected engine that has it (place_container's is
   # above; tests/test_daily.py checks none is missed). microwave_place, microwave_grab and place_container

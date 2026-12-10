@@ -14,6 +14,7 @@
 #
 # On the branch it writes monitor/ and nothing else, but for a .nojekyll and an index.html
 # linking to monitor/ when the branch has none: other pages on the branch stay as they are.
+# The branch is kept at one commit: each publish replaces it, so it never grows a history.
 #
 #   MONITOR_ROBOT        the robot's SSH address (default snorlax@snorlax.local)
 #   MONITOR_ROBOT_DIRS   the robot's folders of days, space separated: the monitor's, and the
@@ -122,9 +123,15 @@ if [ "$push" = 0 ]; then
     git -C "$site" reset --quiet
     exit 0
 fi
-git -C "$site" commit --quiet -m "monitor: records up to $(date '+%Y-%m-%d %H:%M')"
-net git -C "$site" push --quiet origin "$branch" || {
+# One commit, with no parent, in place of the branch's: publishing never adds to its history.
+# The push goes through only if the branch is still what was fetched above, so a page someone
+# else pushed meanwhile is not lost (the next run starts from theirs).
+was=$(git -C "$site" rev-parse --quiet --verify HEAD || true)
+now=$(git -C "$site" commit-tree "$(git -C "$site" write-tree)" \
+    -m "monitor: records up to $(date '+%Y-%m-%d %H:%M')")
+net git -C "$site" push --quiet --force-with-lease="$branch:$was" origin "$now:refs/heads/$branch" || {
     echo "monitor_publish: the push to $url failed, nothing published" >&2
     exit 1
 }
+git -C "$site" update-ref "refs/heads/$branch" "$now"
 echo "monitor_publish: pushed to $branch"

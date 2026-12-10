@@ -103,6 +103,7 @@ uv run scripts/set_robot.py      december_2026/config/robots/flatbot   # makes f
 sudo december_2026/config/hosts/jetson-agx-orin/tuning.sh install       # arm-link host tuning
 sudo december_2026/config/hosts/jetson-agx-orin/time_server.sh install  # NTP for the MIB
 sudo december_2026/config/hosts/jetson-agx-orin/battery_log.sh install  # the battery log and its report (README there)
+sudo python3 scripts/docker_logs.py install                             # a size limit on every container's log
 ```
 
 `set_robot.py` is required on every host: the arm, `arm_state_publisher`, `static_tf`, the nightly
@@ -112,6 +113,14 @@ refuses and tells you how to remove. `arm_config.py` needs the arm powered on (i
 `arm.yaml` through the arm's API), and goes before `oak_d_config.py` since flatbot's wrist camera is
 reached through the arm. The scripts take `--dry-run`, and the two host scripts take `check` to report
 whether they're in effect.
+
+`docker_logs.py install` caps the log file Docker keeps for each container at 2 files of 10 MB (it has
+no limit by default) by adding `log-opts` to `/etc/docker/daemon.json`; every other key stays, and the
+file as it was is kept beside it. It restarts nothing. The limit holds for containers created after
+Docker next restarts, so with the stack down: `sudo systemctl restart docker`. `docker_logs.py check`
+reports the limit, each container's log size, and the size of sheppy's own copies of the nodes' output
+(`~/.sheppy/logs`, the newest 5 runs a node). Every line a node prints is written to disk in both
+places; neither can be turned off without losing `sheppy logs`.
 
 ### 5. Build SAM3's TensorRT engines (once per machine)
 

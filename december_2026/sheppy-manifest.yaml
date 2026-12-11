@@ -1551,16 +1551,28 @@ nodes:
           - /perception/sam3/status
         subscribes: &sam3_subscribes
           - /scene_camera/color/image_raw
-      # sam3_docker's image pinned by digest for the demo launch (0_december_2026_demo_launch): the sha-50a899d
-      # build, perception dev after #40 (2026-12-11: a camera is subscribed only while a request or session needs
-      # it, dropped after image_idle_s, default 10 s; idle CPU 5.4% -> 0.3% on abra). Not yet run on snorlax,
-      # which ran sha-5f12d6a (sha256:38482021...) until then: go back to that digest if detect or tracking
-      # misbehaves. A tag can be pushed again, a digest can't; everything else is sam3_docker's.
+      # sam3_docker's image pinned by digest for the demo launch (0_december_2026_demo_launch): what the
+      # sha-5f12d6a tag pointed to when gen_1_5 ran it (built 2026-12-05; snorlax's sheppy-sam3, 12-11). A tag
+      # can be pushed again, a digest can't; everything else is sam3_docker's.
       - id: sam3_pinned
         kind: docker
         container:
           <<: *sam3_container
-          image: ghcr.io/rammp-org/rammp-perception/sam3@sha256:310030a493fe9cea26e87f5659b3e73c0942e6d98fd7dab1864eb319d2b0b495
+          image: ghcr.io/rammp-org/rammp-perception/sam3@sha256:38482021fe392ac010503c85badf2b282eb842d60161b9903f953567c7a0f95e
+        params: *sam3_params
+        publishes: *sam3_publishes
+        subscribes: *sam3_subscribes
+      # perception dev's newest SAM3, for the demo launch's dev profile (0_december_2026_demo_launch_dev): the
+      # `dev` tag, pulled when it moves. On 2026-12-11 it is the sha-50a899d build (sha256:310030a4...), dev
+      # after rammp-perception#40: a camera is subscribed only while a request or session needs it, dropped
+      # after image_idle_s (default 10 s); idle CPU 5.4% -> 0.3% on abra. Not yet run on snorlax. Everything
+      # else is sam3_docker's.
+      - id: sam3_dev
+        kind: docker
+        container:
+          <<: *sam3_container
+          image: ghcr.io/rammp-org/rammp-perception/sam3:dev
+          pull_policy: prefer_latest
         params: *sam3_params
         publishes: *sam3_publishes
         subscribes: *sam3_subscribes

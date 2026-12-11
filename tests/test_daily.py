@@ -313,18 +313,18 @@ DEV_IMAGES = {
     "ui_bridge": ("ui_bridge_pinned", "ui_bridge"),
     "fridge": ("fridge_hook", "fridge_hook_dev"),
     "box_opening": ("box_opening_pinned", "box_opening_dev"),
+    "sam3": ("sam3_pinned", "sam3_dev"),
 }
-# The nodes only the demo launch pins by digest, its dev and local profiles keeping the alternative with the tag:
-# node -> (the demo's pinned alternative, the others' tagged one).
+# The nodes the demo launch pins by digest where the local profile keeps the alternative with the tag (the same
+# build): node -> (the demo's pinned alternative, the local profile's tagged one). Its dev profile is DEV_IMAGES'.
 DEMO_PINS = {"sam3": ("sam3_pinned", "sam3_docker")}
 LOCAL = "demo_launch_local"
 
 
 @pytest.mark.parametrize("name", DEMO_PINS)
-def test_the_demo_launch_pins_by_digest_what_the_others_run_by_tag(name):
+def test_the_demo_launch_pins_by_digest_what_the_local_profile_runs_by_tag(name):
     pinned, tagged = DEMO_PINS[name]
     assert _profile(DEMO)["selections"][name] == pinned
-    assert _profile(DEMO_DEV)["selections"][name] == tagged
     assert _profile(LOCAL)["selections"][name] == tagged
     assert "@sha256:" in alt(name, pinned)["container"]["image"]
     # Only the image differs: the same container, parameters and topics.
@@ -371,8 +371,11 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
 
 def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
     demo, dev, local = _profile(DEMO), _profile(DEMO_DEV), _profile(LOCAL)
+    # DEMO_PINS: the local profile keeps the tagged build there, the dev profile its development image.
     swapped = {
-        n for n in dev["selections"] if dev["selections"][n] != local["selections"][n]
+        n
+        for n in dev["selections"]
+        if dev["selections"][n] != local["selections"][n] and n not in DEMO_PINS
     }
     assert local["selections"].keys() == dev["selections"].keys()
     for name in swapped:

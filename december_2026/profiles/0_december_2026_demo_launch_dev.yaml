@@ -66,8 +66,9 @@ selections:
   # odom3d tracks rfdetr_tracking's detections; the two run together.
   scene_segmenter: rfdetr_tracking
   object_tracker: odom3d
-  # Detects and tracks only for clients that ask, through /perception/sam3 services.
-  sam3: sam3_docker
+  # Detects and tracks only for clients that ask, through /perception/sam3 services. perception dev's newest
+  # build (the `dev` tag), where the demo launch pins its sha-5f12d6a build.
+  sam3: sam3_dev
   # The UI stack. The UI without the desktop (manifest: rammp_ui_bare_x).
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge

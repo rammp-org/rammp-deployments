@@ -3499,6 +3499,13 @@ nodes:
           # false: every goal is a dry run (grab: detect and plan; park: report), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
+          # The table line-up guide before the grab (engines #237, shared/table_line_up), on by default: a run from the
+          # UI first has the person drive the chair into a box on the floor, on the scene camera with a map from above
+          # (as the microwave's and the fridge's), until the container sits where the grab has worked, then they press
+          # Grab (or Grab anyway). Measured from odom3d's table and container and the scene camera's depth, fixed in
+          # odom. Images before #237 don't declare these and ignore them.
+          ui_line_up: true
+          ui_line_up_style: floor_box
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -4550,6 +4557,13 @@ nodes:
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
+          # The table line-up guide before the place (engines #237, shared/table_line_up), on by default: a run from the
+          # UI first has the person drive the chair into a box on the floor, on the scene camera with a map from above
+          # (as the microwave's and the fridge's), until the chosen spot sits where the place has worked, then they press
+          # Place (or Place anyway). Measured from odom3d's table and the chosen spot and the scene camera's depth, fixed in
+          # odom. Images before #237 don't declare these and ignore them.
+          ui_line_up: true
+          ui_line_up_style: floor_box
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -4738,6 +4752,8 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections_raw
+          # the table line-up (ui_line_up, engines #237): odom3d's tracked table, during that action only
+          - /perception/object_detections
       # place_container_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
       - id: place_container_local

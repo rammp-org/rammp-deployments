@@ -285,7 +285,9 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    assert len(values) == 19
+    # 19, and the demo launch's pins of the six engines that record (button_press, microwave,
+    # microwave_grab, microwave_place, place_container, place_mug), whose params are the same anchors.
+    assert len(values) == 25
     assert not any(values.values())
 
 
@@ -315,7 +317,64 @@ DEV_IMAGES = {
     "orchestrator": ("orchestrator_pinned", "orchestrator"),
     "ui_bridge": ("ui_bridge_pinned", "ui_bridge"),
     "fridge": ("fridge_hook", "fridge_hook_dev"),
+    "box_opening": ("box_opening_pinned", "box_opening_dev"),
+    "microwave": ("microwave_pinned", "microwave_dev"),
+    "microwave_place": ("microwave_place_pinned", "microwave_place_dev"),
+    "grab_container": ("grab_container_pinned", "grab_container_dev"),
+    "place_container": ("place_container_pinned", "place_container_dev"),
+    "place_mug": ("place_mug_pinned", "place_mug_dev"),
+    "button_press": ("button_press_pinned", "button_press_dev"),
+    "microwave_grab": ("microwave_grab_pinned", "microwave_grab_dev"),
+    "go_home": ("go_home_pinned", "go_home_dev"),
+    "feeding": ("rammp_feeding_pinned", "rammp_feeding_latest"),
+    "drinking": ("rammp_drinking_pinned", "rammp_drinking_latest"),
+    "sam3": ("sam3_pinned", "sam3_dev"),
+    "fridge_peering_mode": ("fridge_peering_mode_pinned", "fridge_peering_mode_dev"),
 }
+# The nodes the demo launch pins by digest where the local profile keeps the alternative with the tag (the same
+# build): node -> (the demo's pinned alternative, the local profile's tagged one). Its dev profile is DEV_IMAGES'.
+DEMO_PINS = {
+    "sam3": ("sam3_pinned", "sam3_docker"),
+    "object_tracker": ("odom3d_pinned", "odom3d"),
+    "scene_segmenter": ("rfdetr_tracking_pinned", "rfdetr_tracking"),
+    "arm": ("kinova_gen3_driver_pinned", "kinova_gen3_driver"),
+    "arm_control_panel": ("kinova_gen3_panel_pinned", "kinova_gen3_panel"),
+    "arm_state_publisher": (
+        "kinova_gen3_description_pinned",
+        "kinova_gen3_description",
+    ),
+    "static_tf": ("static_tf_docker_pinned", "static_tf_docker"),
+    "planner": ("curobo_planner_pinned", "curobo_planner"),
+    "scene_camera": ("oak_d_pro_w_pinned", "oak_d_pro_w_docker"),
+    "wrist_camera": ("oak_d_pro_puck_pinned", "oak_d_pro_puck_docker"),
+    **{
+        f"fisheye_{side}": ("tevs_gmsl_pinned", "tevs_gmsl_docker")
+        for side in (
+            "front_left",
+            "front_right",
+            "side_left",
+            "side_right",
+            "rear_left",
+            "rear_right",
+        )
+    },
+}
+LOCAL = "demo_launch_local"
+
+
+@pytest.mark.parametrize("name", DEMO_PINS)
+def test_the_demo_launch_pins_by_digest_what_the_local_profile_runs_by_tag(name):
+    pinned, tagged = DEMO_PINS[name]
+    assert _profile(DEMO)["selections"][name] == pinned
+    assert _profile(LOCAL)["selections"][name] == tagged
+    assert "@sha256:" in alt(name, pinned)["container"]["image"]
+    # Only the image differs: the same container, parameters and topics.
+    assert {**alt(name, pinned)["container"], "image": None} == {
+        **alt(name, tagged)["container"],
+        "image": None,
+    }
+    for key in ("params", "publishes", "subscribes"):
+        assert alt(name, pinned).get(key) == alt(name, tagged).get(key)
 
 
 @pytest.mark.parametrize("name", DEV_IMAGES)
@@ -341,7 +400,9 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
         }
         return {
             "selections": {
-                n: a for n, a in profile["selections"].items() if n not in DEV_IMAGES
+                n: a
+                for n, a in profile["selections"].items()
+                if n not in DEV_IMAGES and n not in DEMO_PINS
             },
             "overrides": {n: p for n, p in overrides.items() if p},
         }
@@ -349,7 +410,6 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
     assert rest(_profile(DEMO)) == rest(_profile(DEMO_DEV))
 
 
-LOCAL = "demo_launch_local"
 # Parameters a local build may set ahead of the dev image: the hook open's speed-ups (engines #162).
 LOCAL_ONLY_PARAMS = {
     "fridge": {
@@ -364,8 +424,11 @@ LOCAL_ONLY_PARAMS = {
 
 def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
     demo, dev, local = _profile(DEMO), _profile(DEMO_DEV), _profile(LOCAL)
+    # DEMO_PINS: the local profile keeps the tagged build there, the dev profile its development image.
     swapped = {
-        n for n in dev["selections"] if dev["selections"][n] != local["selections"][n]
+        n
+        for n in dev["selections"]
+        if dev["selections"][n] != local["selections"][n] and n not in DEMO_PINS
     }
     assert local["selections"].keys() == dev["selections"].keys()
     for name in swapped:
@@ -399,7 +462,7 @@ def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
     # (test_demo_launch_dev_runs_the_development_image checks only the image differs).
     assert {
         n for n in demo["selections"] if demo["selections"][n] != local["selections"][n]
-    } == swapped | {"orchestrator", "ui_bridge"}
+    } == swapped | {"orchestrator", "ui_bridge"} | set(DEMO_PINS)
     for name in ("orchestrator", "ui_bridge"):
         assert local["selections"][name] == DEV_IMAGES[name][1]
     # The demo launch's overrides exactly: no bags, frames, video, stage view or run folders.

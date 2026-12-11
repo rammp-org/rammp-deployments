@@ -9,8 +9,9 @@
 # each on the CI image of one commit (neither has cut a release yet), and the
 # cameras, static_tf and perception on the images the manifest already
 # pins.
-# Not pinned yet: the engines (the kitchen engines' :dev; feeding and drinking
-# :latest; fridge_peering_mode a build made on the robot), as in gen_1_5_full.
+# The engines are pinned by digest (the manifest's <engine>_pinned alternatives): the kitchen engines
+# to their CI builds (engines dev c741d0e2 and 5bf67909, #254's labels, 2026-12-11), feeding 0.8.79 and drinking 0.2.52.
+# microwave and microwave_place: engines dev a674ee4f.
 # The UI runs whichever build scripts/install_ui.sh last installed, as in
 # gen_1_5_full.
 # The release planner does not publish /rammp_curobo/collision_model, so the arm
@@ -47,59 +48,61 @@
 # microwave or the fridge: never from inside one.
 description: December 2026 demo launch — gen_1_5_full with every node but the engines pinned to a release
 selections:
-  scene_camera: oak_d_pro_w_docker
+  scene_camera: oak_d_pro_w_pinned
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
   # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
-  wrist_camera: oak_d_pro_puck_docker
+  wrist_camera: oak_d_pro_puck_pinned
   # One release for all three; see the manifest's `arm` node.
-  arm: kinova_gen3_driver
-  arm_state_publisher: kinova_gen3_description
-  planner: curobo_planner
-  static_tf: static_tf_docker
+  arm: kinova_gen3_driver_pinned
+  arm_state_publisher: kinova_gen3_description_pinned
+  planner: curobo_planner_pinned
+  static_tf: static_tf_docker_pinned
   # odom3d tracks rfdetr_tracking's detections; the two run together.
-  scene_segmenter: rfdetr_tracking
-  object_tracker: odom3d
+  scene_segmenter: rfdetr_tracking_pinned
+  object_tracker: odom3d_pinned
   # Detects and tracks only for clients that ask, through /perception/sam3 services.
-  sam3: sam3_docker
+  sam3: sam3_pinned
   # The UI stack. The UI without the desktop (manifest: rammp_ui_bare_x).
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge_pinned
   orchestrator: orchestrator_pinned
-  # The fridge hook is pinned by digest. The other engines use development images.
-  box_opening: box_opening_dev
+  # Pinned by digest: the fridge hook, box opening (engines 5c3c4129), sam3 above (its sha-5f12d6a build), and
+  # grab_container, place_container, place_mug, button_press, microwave_grab, go_home (engines dev c741d0e2; 5bf67909 for those #254's labels changed),
+  # feeding (0.8.79) and drinking (0.2.52), microwave and microwave_place (engines dev a674ee4f).
+  box_opening: box_opening_pinned
   # The tupperware grab (engines #140's hybrid route; its settings under overrides).
-  grab_container: grab_container_dev
+  grab_container: grab_container_pinned
   fridge: fridge_hook
-  feeding: rammp_feeding_latest
-  drinking: rammp_drinking_latest
-  microwave: microwave_dev
+  feeding: rammp_feeding_pinned
+  drinking: rammp_drinking_pinned
+  microwave: microwave_pinned
   # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
   # the tap has two engines answering (#241).
-  microwave_place: microwave_place_dev
-  microwave_grab: microwave_grab_dev
-  button_press: button_press_dev
-  place_container: place_container_dev
+  microwave_place: microwave_place_pinned
+  microwave_grab: microwave_grab_pinned
+  button_press: button_press_pinned
+  place_container: place_container_pinned
   # A held drink, put down where the user taps; its own button on the table. Its map is copied to the robot by hand
   # (the manifest's node); without it the button is unavailable.
-  place_mug: place_mug_dev
+  place_mug: place_mug_pinned
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
-  go_home: go_home_dev
-  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
-  # (allow_execute false), unlike the others.
-  fridge_peering_mode: fridge_peering_mode_local
+  go_home: go_home_pinned
+  # Pinned by digest: engines #212's fridge_peering_mode (the manifest's node says which build). Comes up
+  # dry (allow_execute false), unlike the others.
+  fridge_peering_mode: fridge_peering_mode_pinned
   # The arm control panel's web page, on :8090.
-  arm_control_panel: kinova_gen3_panel
+  arm_control_panel: kinova_gen3_panel_pinned
   # How long each task and each of its phases took: a folder per day,
   # /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/task_times.txt
   # (the manifest's task_timer node says what else it writes and how to summarise it).
   task_timer: task_timer_docker
-  # The six GMSL fisheyes (see gen_1_5_full.yaml).
-  fisheye_front_left: tevs_gmsl_docker
-  fisheye_front_right: tevs_gmsl_docker
-  fisheye_side_left: tevs_gmsl_docker
-  fisheye_side_right: tevs_gmsl_docker
-  fisheye_rear_left: tevs_gmsl_docker
-  fisheye_rear_right: tevs_gmsl_docker
+  # The six GMSL fisheyes (see gen_1_5_full.yaml), gmsl:0.5.3 pinned by digest.
+  fisheye_front_left: tevs_gmsl_pinned
+  fisheye_front_right: tevs_gmsl_pinned
+  fisheye_side_left: tevs_gmsl_pinned
+  fisheye_side_right: tevs_gmsl_pinned
+  fisheye_rear_left: tevs_gmsl_pinned
+  fisheye_rear_right: tevs_gmsl_pinned
 overrides:
   planner:
     # gen_1_5's own planner config, as in gen_1_5.yaml. `world` must be "": a
@@ -117,8 +120,7 @@ overrides:
     line_up_far_m: 0.8
     speed_scale: 0.5
     # The table line-up guide on the UI before the run (camera picture, the reach area in green); off
-    # by default, so without this the run falls back to the line-up with no picture. A no-op on box_opening:dev
-    # until engines #223 is in it.
+    # by default, so without this the run falls back to the line-up with no picture. The pinned build has it (#223).
     ui_line_up_table: true
     # No captures or video at the demo: each run would keep ~10 MB of frames and an MP4, and encode the MP4
     # for up to a minute after the run. gen_1_5_full and the dev profile keep both on.

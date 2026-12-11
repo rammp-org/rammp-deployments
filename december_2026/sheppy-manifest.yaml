@@ -89,7 +89,7 @@ nodes:
       # is depth/image_rect_raw (RealSense naming) and there is no points topic.
       - id: oak_d_pro_w_docker
         kind: docker
-        container:
+        container: &oak_scene_container
           # 0.4.0: the driver from our depthai-ros fork (i_rotation, synced + encoded color, and #7: the
           # host-side filters, rotation and Sync below).
           image: ghcr.io/rammp-org/rammp-suite-software/oak:0.5.3
@@ -102,7 +102,7 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
           command: [--ros-args, -r, __node:=scene_camera]
-        params:
+        params: &oak_scene_params
           # Which OAK: the device ID (MxID), as in the robot's oak_d.yaml.
           # Found by discovery, so the camera's address can change (DHCP)
           # without touching this; it must be on a subnet the host is on.
@@ -175,9 +175,19 @@ nodes:
           # outputs leave the camera unencoded, so the flip is ~1 ms here.
           color.i_rotate_on_host: true
           depth.i_rotate_on_host: true
-        publishes:
+        publishes: &oak_scene_publishes
           - /scene_camera/color/image_raw
           - /scene_camera/depth/image_rect_raw
+      # oak_d_pro_w_docker with oak:0.5.3 pinned by digest for the demo launch (0_december_2026_demo_launch): what
+      # the tag points to and what snorlax's scene and wrist OAK containers run (12-11, built 2026-12-05). A tag
+      # can be pushed again, a digest can't; everything else is oak_d_pro_w_docker's. The other profiles keep the tag.
+      - id: oak_d_pro_w_pinned
+        kind: docker
+        container:
+          <<: *oak_scene_container
+          image: ghcr.io/rammp-org/rammp-suite-software/oak@sha256:74a6995ae2e85169ac7388c217bccaf2fa75f2aaf4747f86f23461e60d427ee4
+        params: *oak_scene_params
+        publishes: *oak_scene_publishes
       - id: scene_camera_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /scene_camera/color/image_raw sensor_msgs/msg/Image \"{}\"'"
@@ -337,14 +347,14 @@ nodes:
       # tuning measured 63-83 Mbit/s on a 100 Mbit/s link.
       - id: oak_d_pro_puck_docker
         kind: docker
-        container:
+        container: &oak_puck_container
           <<: *oak_wrist_container
           # `<<:` replaces a nested mapping whole, so the env merges its own anchor.
           environment:
             <<: *oak_wrist_env
             # Kinova's address for the camera behind the Puck (oak_d.yaml).
             DEPTHAI_DEVICE_NAME_LIST: 10.20.0.50
-        params:
+        params: &oak_puck_params
           <<: *oak_wrist_params
           # 10 fps through the Puck: depth is most of the link's load, and the
           # slip ring is 100 Mbit/s half duplex. Color drops with it: synced
@@ -354,9 +364,18 @@ nodes:
           color.i_fps: 10.0
           depth.i_fps: 10.0
           sync.sync_threshold: 50
-        publishes:
+        publishes: &oak_puck_publishes
           - /wrist_camera/color/image_raw
           - /wrist_camera/depth/image_rect_raw
+      # oak_d_pro_puck_docker with oak:0.5.3 pinned by digest for the demo launch, as the scene camera's
+      # oak_d_pro_w_pinned; everything else (the Puck's address, its 10 fps) is oak_d_pro_puck_docker's.
+      - id: oak_d_pro_puck_pinned
+        kind: docker
+        container:
+          <<: *oak_puck_container
+          image: ghcr.io/rammp-org/rammp-suite-software/oak@sha256:74a6995ae2e85169ac7388c217bccaf2fa75f2aaf4747f86f23461e60d427ee4
+        params: *oak_puck_params
+        publishes: *oak_puck_publishes
       # Same topics again. The image's entrypoint already runs the node with
       # /etc/rammp/realsense/d435i.yaml, so the command is only the rename and
       # the framerate lives in `params:`, which sheppy appends as a params file

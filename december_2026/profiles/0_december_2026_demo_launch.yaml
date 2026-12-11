@@ -47,10 +47,10 @@
 # microwave or the fridge: never from inside one.
 description: December 2026 demo launch — gen_1_5_full with every node but the engines pinned to a release
 selections:
-  scene_camera: oak_d_pro_w_docker
+  scene_camera: oak_d_pro_w_pinned
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
   # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
-  wrist_camera: oak_d_pro_puck_docker
+  wrist_camera: oak_d_pro_puck_pinned
   # One release for all three; see the manifest's `arm` node.
   arm: kinova_gen3_driver
   arm_state_publisher: kinova_gen3_description

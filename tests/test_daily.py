@@ -319,6 +319,8 @@ DEV_IMAGES = {
 # build): node -> (the demo's pinned alternative, the local profile's tagged one). Its dev profile is DEV_IMAGES'.
 DEMO_PINS = {
     "sam3": ("sam3_pinned", "sam3_docker"),
+    "scene_camera": ("oak_d_pro_w_pinned", "oak_d_pro_w_docker"),
+    "wrist_camera": ("oak_d_pro_puck_pinned", "oak_d_pro_puck_docker"),
     **{
         f"fisheye_{side}": ("tevs_gmsl_pinned", "tevs_gmsl_docker")
         for side in (

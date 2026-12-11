@@ -2992,7 +2992,8 @@ nodes:
           open_hook_tilt_deg: 5
           open_grasp_deeper_m: 0.02
           open_hook_lineup_m: 0.08
-          open_hook_lags_deg: [65.0, 60.0, 55.0, 45.0]
+          # The lags the packaged hook plan library was built with: other lags leave it unused.
+          open_hook_lags_deg: [55.0, 45.0]
           open_hook_home_preset: home
           # Before the hook's jaws open, hold the arm at its measured joints in position control: one 0.1 s
           # trajectory at the joints just measured (no streaming session), sent only when that reading is under
@@ -3002,11 +3003,16 @@ nodes:
           # NOT CLEARED FOR USE ON THE ARM: measured in simulation only, and a driver halt during the hold can
           # command joints cached at the end of the pull while the bar is gripped. Keep false.
           open_hook_hold_before_release: false
-          # Planning speed (all off: as before). open_swing_checks stretch: the swing's per-pose door checks
-          # that share one door world go to cuRobo as the legs of one request (pose: a request each).
+          # Planning speed: the hook open's speed-ups (engines #162), as run on gen_1_5 on 2026-12-11 (two opens
+          # after the arm restart). open_swing_checks local: the swing's per-pose door checks that share one door
+          # world go to cuRobo as the legs of one request (pose: a request each). The jaws open on the approach,
+          # the way home is planned during the swing, and the approach is planned 4 s ahead.
           # open_fresh_start_frame true: the run's start frame is the first one captured after the goal, not
           # the camera's last frame of the action before (a 2 s wait for its pose once it is over 10 s old).
-          open_swing_checks: pose
+          open_swing_checks: local
+          open_jaws_on_approach: true
+          open_hook_home_ahead: true
+          open_hook_approach_plan_s: 4.0
           open_fresh_start_frame: false
           open_pull_kq: [400.0, 400.0, 400.0, 400.0, 60.0, 60.0, 60.0]
           open_pull_zeta: 1.5
@@ -3227,15 +3233,7 @@ nodes:
           <<: *fridge_hook_container
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook:local
           pull_policy: never
-        # The hook open's speed-ups (engines #162) tuned on, for a local build. fridge_hook and fridge_hook_dev
-        # run the node's defaults for them.
-        params:
-          <<: *fridge_hook_params
-          open_hook_lags_deg: [55.0, 45.0]
-          open_swing_checks: local
-          open_jaws_on_approach: true
-          open_hook_home_ahead: true
-          open_hook_approach_plan_s: 4.0
+        params: *fridge_hook_params
         publishes: *fridge_hook_publishes
         subscribes: *fridge_hook_subscribes
       - id: fridge_mock

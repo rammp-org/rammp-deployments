@@ -1,0 +1,132 @@
+# 0_december_2026_demo_launch.yaml with every engine on an image built on this machine
+# (`:local`, never pulled): the kitchen engines instead of engines dev's `:dev` (the fridge hook
+# instead of the demo's pin), feeding and drinking instead of their forks' `:latest`. The only other
+# difference is the orchestrator on :dev and the UI bridge on :main instead of the demo's pinned
+# commits. Same overrides as the demo launch: no rosbags, no box_opening frames or video, no fridge
+# stage view, no button_press run folder. fridge_peering_mode was already a local build there.
+#
+# Build the engines first, on the robot (they are never pulled, so an engine with no `:local`
+# image here will not start). From a checkout of rammp-kitchen-capability-engines:
+#   for cap in box_opening button_press fridge_hook grab_container microwave microwave_grab \
+#              microwave_place place_container go_home \
+#              fridge_peering_mode; do make build CAP=$cap TAG=local; done
+# From checkouts of rammp-feeding and rammp-drinking, in each:
+#   docker build -t ghcr.io/rammp-org/rammp-feeding:local .    # rammp-feeding
+#   docker build -t ghcr.io/rammp-org/rammp-drinking:local .   # rammp-drinking
+#
+#   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
+#   scripts/install_ui.sh                                             # once per host, for unreal_ui
+#   sheppy up demo_launch_local --manifest december_2026/sheppy-manifest.yaml
+# Then the Home and gripper buttons' windows, from a checkout of rammp-kitchen-capability-engines:
+#   tools/home_button/start.sh <go_home image> <docker options>       # its README.md
+#
+# Attended only: this starts a driver that can move the arm (CONTRIBUTING.md). The safety notes in
+# 0_december_2026_demo_launch_dev.yaml's header (orchestrator, arm control panel, armed engines,
+# stopping second copies first) all apply here.
+description: December 2026 demo launch, local engines — the demo launch with every engine on an image built on this machine
+selections:
+  scene_camera: oak_d_pro_w_docker
+  # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
+  # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
+  wrist_camera: oak_d_pro_puck_docker
+  foxglove: foxglove_bridge_docker
+  # One release for all three; see the manifest's `arm` node.
+  arm: kinova_gen3_driver
+  arm_state_publisher: kinova_gen3_description
+  planner: curobo_planner
+  static_tf: static_tf_docker
+  # odom3d tracks rfdetr_tracking's detections; the two run together.
+  scene_segmenter: rfdetr_tracking
+  object_tracker: odom3d
+  # Detects and tracks only for clients that ask, through /perception/sam3 services.
+  sam3: sam3_docker
+  # The UI stack. The UI without the desktop (manifest: rammp_ui_bare_x).
+  unreal_ui: rammp_ui_bare_x
+  ui_bridge: ui_bridge
+  orchestrator: orchestrator
+  # Every engine on its local build (the header says how to build them).
+  box_opening: box_opening_local
+  # The tupperware grab (engines #140's hybrid route; its settings under overrides).
+  grab_container: grab_container_local
+  fridge: fridge_hook_local
+  feeding: rammp_feeding_local
+  drinking: rammp_drinking_local
+  microwave: microwave_local
+  # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
+  # the tap has two engines answering (#241).
+  microwave_place: microwave_place_local
+  microwave_grab: microwave_grab_local
+  button_press: button_press_local
+  place_container: place_container_local
+  # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
+  go_home: go_home_local
+  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
+  # (allow_execute false), unlike the others.
+  fridge_peering_mode: fridge_peering_mode_local
+  # The arm control panel's web page, on :8090.
+  arm_control_panel: kinova_gen3_panel
+  # How long each task and each of its phases took: a folder per day,
+  # /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/task_times.txt
+  # (the manifest's task_timer node says what else it writes and how to summarise it).
+  task_timer: task_timer_docker
+  # The six GMSL fisheyes (see gen_1_5_full.yaml).
+  fisheye_front_left: tevs_gmsl_docker
+  fisheye_front_right: tevs_gmsl_docker
+  fisheye_side_left: tevs_gmsl_docker
+  fisheye_side_right: tevs_gmsl_docker
+  fisheye_rear_left: tevs_gmsl_docker
+  fisheye_rear_right: tevs_gmsl_docker
+overrides:
+  planner:
+    # gen_1_5's own planner config, as in gen_1_5.yaml. `world` must be "": a
+    # non-empty one replaces the start-up world the config names.
+    config: /config/robot/curobo/planner.yaml
+    world: ""
+  object_tracker:
+    depth_topic: /scene_camera/depth/image_rect_raw
+    depth_slop_s: 0.005
+  box_opening:
+    # As in gen_1_5_full.yaml (the reasons are there).
+    allow_execute: true
+    line_up: true
+    wrist_first: false
+    line_up_far_m: 0.8
+    speed_scale: 0.5
+    # The table line-up guide on the UI before the run (camera picture, the reach area in green); off
+    # by default, so without this the run falls back to the line-up with no picture.
+    ui_line_up_table: true
+    # No captures or video, as in the demo launch (the reason is there).
+    mission_frames: false
+    video: false
+  grab_container:
+    # As in gen_1_5_full.yaml (the reasons are there).
+    default_route: hybrid
+    grasp_around_deg: -25.0
+  place_container:
+    # The hand's heading is free while carrying: `joints` (the manifest's value until
+    # #260) refused every place_here on this chair, the spot out of reach straight
+    # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
+    carry_targets: level
+    record_bag: false
+  # No rosbags: record_bag false for all six engines that record (place_container's is above), as in
+  # the demo launch. The manifest's default is already false; these keep it off if that changes.
+  fridge:
+    # The fridge line-up guide before the open (engines #176): on the touchscreen's Open
+    # Fridge Door, not the wheelchair-driving one. A no-op on an image without it
+    ui_line_up: true
+    # The floor-box view (engines #215): the scene camera with a box on the floor where the chair
+    # has to be (same measurement and words as ghost_top). Older images draw no picture for it
+    ui_line_up_style: floor_box
+    record_bag: false
+    # No stage view, as in the demo launch (the reason is there).
+    stage_viz_enabled: false
+  microwave:
+    record_bag: false
+  microwave_place:
+    record_bag: false
+  microwave_grab:
+    record_bag: false
+  button_press:
+    record_bag: false
+    # No run folder per press, as in the demo launch.
+    log_dir: ""

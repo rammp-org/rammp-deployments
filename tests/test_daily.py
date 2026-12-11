@@ -285,7 +285,7 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    assert len(values) == 11
+    assert len(values) == 17
     assert not any(values.values())
 
 
@@ -347,3 +347,47 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
         }
 
     assert rest(_profile(DEMO)) == rest(_profile(DEMO_DEV))
+
+
+LOCAL = "demo_launch_local"
+
+
+def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
+    demo, dev, local = _profile(DEMO), _profile(DEMO_DEV), _profile(LOCAL)
+    swapped = {
+        n for n in dev["selections"] if dev["selections"][n] != local["selections"][n]
+    }
+    assert local["selections"].keys() == dev["selections"].keys()
+    for name in swapped:
+        local_alt, dev_alt = (
+            alt(name, local["selections"][name]),
+            alt(name, dev["selections"][name]),
+        )
+        assert local_alt["container"]["image"].endswith(":local")
+        assert local_alt["container"]["pull_policy"] == "never"
+        # Only the image differs from the dev alternative.
+        assert {**local_alt["container"], "image": None, "pull_policy": None} == {
+            **dev_alt["container"],
+            "image": None,
+            "pull_policy": None,
+        }
+        assert local_alt.get("params") == dev_alt.get("params")
+    # Every kitchen engine the dev profile runs on :dev, and feeding and drinking, are on local builds here.
+    assert swapped == {
+        n
+        for n, a in dev["selections"].items()
+        if alt(n, a)
+        .get("container", {})
+        .get("image", "")
+        .startswith("ghcr.io/rammp-org/rammp-kitchen-capability-engines/")
+        and a.endswith("_dev")
+    } | {"feeding", "drinking"}
+    # Otherwise the demo launch, but for the orchestrator and UI bridge on the dev profile's images
+    # (test_demo_launch_dev_runs_the_development_image checks only the image differs).
+    assert {
+        n for n in demo["selections"] if demo["selections"][n] != local["selections"][n]
+    } == swapped | {"orchestrator", "ui_bridge"}
+    for name in ("orchestrator", "ui_bridge"):
+        assert local["selections"][name] == DEV_IMAGES[name][1]
+    # The demo launch's overrides exactly: no bags, frames, video, stage view or run folders.
+    assert local["overrides"] == demo["overrides"]

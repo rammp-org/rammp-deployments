@@ -33,6 +33,8 @@
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
 #   sheppy up 0_december_2026_demo_launch_dev --manifest december_2026/sheppy-manifest.yaml
+# Then the Home and gripper buttons' windows, from a checkout of rammp-kitchen-capability-engines:
+#   tools/home_button/start.sh <go_home image> <docker options>       # its README.md
 #
 # Attended only: this starts a driver that can move the arm (CONTRIBUTING.md).
 # The orchestrator moves nothing itself, but on start and after every action it
@@ -48,6 +50,8 @@
 # The hook fridge's open and microwave_place's place load the arm past the
 # driver's stock contact thresholds (#275): expect the arm to stop there until
 # the engines raise them for their contact.
+# Home (go_home) is there whenever the touchscreen's magnifier is, and its planner doesn't know the
+# microwave or the fridge: never from inside one.
 description: December 2026 demo launch, development (rosbags on) — the demo launch with the orchestrator, UI bridge and engines on their development images
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -83,6 +87,8 @@ selections:
   microwave_grab: microwave_grab_dev
   button_press: button_press_dev
   place_container: place_container_dev
+  # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
+  go_home: go_home_dev
   # Built on the robot, never pulled (the manifest's node says how). Comes up dry
   # (allow_execute false), unlike the others.
   fridge_peering_mode: fridge_peering_mode_local
@@ -115,6 +121,10 @@ overrides:
     wrist_first: false
     line_up_far_m: 0.8
     speed_scale: 0.5
+    # The table line-up guide on the UI before the run (camera picture, the reach area in green); off
+    # by default, so without this the run falls back to the line-up with no picture. A no-op on box_opening:dev
+    # until engines #223 is in it.
+    ui_line_up_table: true
     mission_frames: true
     video: true
   grab_container:
@@ -133,6 +143,9 @@ overrides:
     # The fridge line-up guide before the open (engines #176): on the touchscreen's Open
     # Fridge Door, not the wheelchair-driving one. A no-op on an image without it
     ui_line_up: true
+    # The floor-box view (engines #215): the scene camera with a box on the floor where the chair
+    # has to be (same measurement and words as ghost_top). Older images draw no picture for it
+    ui_line_up_style: floor_box
     record_bag: true
   microwave:
     record_bag: true

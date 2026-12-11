@@ -285,9 +285,9 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    # 19, and the demo launch's pins of the four engines that record (button_press, microwave_grab,
-    # place_container, place_mug), whose params are the same anchors.
-    assert len(values) == 23
+    # 19, and the demo launch's pins of the six engines that record (button_press, microwave,
+    # microwave_grab, microwave_place, place_container, place_mug), whose params are the same anchors.
+    assert len(values) == 25
     assert not any(values.values())
 
 
@@ -318,6 +318,8 @@ DEV_IMAGES = {
     "ui_bridge": ("ui_bridge_pinned", "ui_bridge"),
     "fridge": ("fridge_hook", "fridge_hook_dev"),
     "box_opening": ("box_opening_pinned", "box_opening_dev"),
+    "microwave": ("microwave_pinned", "microwave_dev"),
+    "microwave_place": ("microwave_place_pinned", "microwave_place_dev"),
     "grab_container": ("grab_container_pinned", "grab_container_dev"),
     "place_container": ("place_container_pinned", "place_container_dev"),
     "place_mug": ("place_mug_pinned", "place_mug_dev"),

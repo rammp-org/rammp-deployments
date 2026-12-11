@@ -4095,6 +4095,19 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/object_detections_3d
+      # microwave_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev a674ee4f
+      # (`sha-a674ee4f...`, what `:dev` pointed to on 2026-12-11; with #254's labels and #258). Everything else is
+      # microwave_dev's (anchors); its dev profile keeps microwave_dev.
+      - id: microwave_pinned
+        kind: docker
+        ros_node_name: microwave
+        container:
+          <<: *microwave_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave@sha256:cbf841f3db7fbcb97f575ad4ec73f3b91c9804aa5d58dfdd83dfe261ae5dc394
+          pull_policy: prefer_latest
+        params: *microwave_params
+        publishes: *microwave_publishes
+        subscribes: *microwave_subscribes
       # microwave_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=microwave TAG=local` there), never pulled. For demo_launch_local.
       - id: microwave_local
@@ -4355,6 +4368,19 @@ nodes:
           # the manual place (engines #209): its streamed lowering, and the chair reversing out
           - /stream_status
           - /base/odom
+      # microwave_place_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev a674ee4f
+      # (`sha-a674ee4f...`, what `:dev` pointed to on 2026-12-11; with #254's labels and #258). Everything else is
+      # microwave_place_dev's (anchors); its dev profile keeps microwave_place_dev.
+      - id: microwave_place_pinned
+        kind: docker
+        ros_node_name: microwave_place
+        container:
+          <<: *microwave_place_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_place@sha256:f5c07d44d9d7786ad2f40a422b9a314615c1082891e9506bd2cbcf3cf7a830e0
+          pull_policy: prefer_latest
+        params: *microwave_place_params
+        publishes: *microwave_place_publishes
+        subscribes: *microwave_place_subscribes
       # microwave_place_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=microwave_place TAG=local` there), never pulled. For demo_launch_local.
       - id: microwave_place_local

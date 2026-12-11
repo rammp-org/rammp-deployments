@@ -94,13 +94,13 @@ selections:
   # /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/task_times.txt
   # (the manifest's task_timer node says what else it writes and how to summarise it).
   task_timer: task_timer_docker
-  # The six GMSL fisheyes (see gen_1_5_full.yaml).
-  fisheye_front_left: tevs_gmsl_docker
-  fisheye_front_right: tevs_gmsl_docker
-  fisheye_side_left: tevs_gmsl_docker
-  fisheye_side_right: tevs_gmsl_docker
-  fisheye_rear_left: tevs_gmsl_docker
-  fisheye_rear_right: tevs_gmsl_docker
+  # The six GMSL fisheyes (see gen_1_5_full.yaml), gmsl:0.5.3 pinned by digest.
+  fisheye_front_left: tevs_gmsl_pinned
+  fisheye_front_right: tevs_gmsl_pinned
+  fisheye_side_left: tevs_gmsl_pinned
+  fisheye_side_right: tevs_gmsl_pinned
+  fisheye_rear_left: tevs_gmsl_pinned
+  fisheye_rear_right: tevs_gmsl_pinned
 overrides:
   planner:
     # gen_1_5's own planner config, as in gen_1_5.yaml. `world` must be "": a

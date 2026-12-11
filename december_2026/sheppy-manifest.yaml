@@ -472,6 +472,21 @@ nodes:
         publishes:
           - /fisheye_front_left/image_raw/compressed
           - /fisheye_front_left/camera_info
+      # The same, with gmsl:0.5.3 pinned by digest for the demo launch (0_december_2026_demo_launch): what the
+      # tag points to and what snorlax's six fisheye containers run (12-11, built 2026-12-05). A tag can be
+      # pushed again, a digest can't; everything else is tevs_gmsl_docker's. The other profiles keep the tag.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
+          command: [--ros-args, -r, __node:=fisheye_front_left]
+        params:
+          <<: *fisheye_params
+          port: 7
+        publishes:
+          - /fisheye_front_left/image_raw/compressed
+          - /fisheye_front_left/camera_info
       - id: fisheye_front_left_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_front_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
@@ -487,6 +502,19 @@ nodes:
         kind: docker
         container:
           <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_front_right]
+        params:
+          <<: *fisheye_params
+          port: 2
+        publishes:
+          - /fisheye_front_right/image_raw/compressed
+          - /fisheye_front_right/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 2.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
           command: [--ros-args, -r, __node:=fisheye_front_right]
         params:
           <<: *fisheye_params
@@ -516,6 +544,19 @@ nodes:
         publishes:
           - /fisheye_side_left/image_raw/compressed
           - /fisheye_side_left/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 4.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
+          command: [--ros-args, -r, __node:=fisheye_side_left]
+        params:
+          <<: *fisheye_params
+          port: 4
+        publishes:
+          - /fisheye_side_left/image_raw/compressed
+          - /fisheye_side_left/camera_info
       - id: fisheye_side_left_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_side_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
@@ -531,6 +572,19 @@ nodes:
         kind: docker
         container:
           <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_side_right]
+        params:
+          <<: *fisheye_params
+          port: 3
+        publishes:
+          - /fisheye_side_right/image_raw/compressed
+          - /fisheye_side_right/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 3.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
           command: [--ros-args, -r, __node:=fisheye_side_right]
         params:
           <<: *fisheye_params
@@ -560,6 +614,19 @@ nodes:
         publishes:
           - /fisheye_rear_left/image_raw/compressed
           - /fisheye_rear_left/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 5.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
+          command: [--ros-args, -r, __node:=fisheye_rear_left]
+        params:
+          <<: *fisheye_params
+          port: 5
+        publishes:
+          - /fisheye_rear_left/image_raw/compressed
+          - /fisheye_rear_left/camera_info
       - id: fisheye_rear_left_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_rear_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
@@ -575,6 +642,19 @@ nodes:
         kind: docker
         container:
           <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_rear_right]
+        params:
+          <<: *fisheye_params
+          port: 1
+        publishes:
+          - /fisheye_rear_right/image_raw/compressed
+          - /fisheye_rear_right/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 1.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
           command: [--ros-args, -r, __node:=fisheye_rear_right]
         params:
           <<: *fisheye_params

@@ -317,7 +317,20 @@ DEV_IMAGES = {
 }
 # The nodes the demo launch pins by digest where the local profile keeps the alternative with the tag (the same
 # build): node -> (the demo's pinned alternative, the local profile's tagged one). Its dev profile is DEV_IMAGES'.
-DEMO_PINS = {"sam3": ("sam3_pinned", "sam3_docker")}
+DEMO_PINS = {
+    "sam3": ("sam3_pinned", "sam3_docker"),
+    **{
+        f"fisheye_{side}": ("tevs_gmsl_pinned", "tevs_gmsl_docker")
+        for side in (
+            "front_left",
+            "front_right",
+            "side_left",
+            "side_right",
+            "rear_left",
+            "rear_right",
+        )
+    },
+}
 LOCAL = "demo_launch_local"
 
 

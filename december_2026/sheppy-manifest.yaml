@@ -5550,8 +5550,7 @@ nodes:
       # the user re-enables driving from the joystick. base_shared false leaves the base alone.
       #
       # Run ONE fridge_peering_mode node: two on the same DDS domain both take every goal. allow_execute is
-      # false by default: every goal is a dry run until it is flipped in the TUI (`p`), with someone on the
-      # e-stop (teleop has no deadman).
+      # true (armed, like the other engines): bring it up only with someone on the e-stop (teleop has no deadman).
       - id: fridge_peering_mode_local
         kind: docker
         ros_node_name: fridge_peering_mode
@@ -5630,7 +5629,9 @@ nodes:
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
           # this capability (fridge_peering_mode/node.py PARAMS: the comments there say what each is)
-          allow_execute: false
+          # Armed, as the local build ran on gen_1_5 (flipped in the TUI on 12-10 and 12-11): dry, the fridge tap
+          # offers nothing (look_inside_fridge unavailable).
+          allow_execute: true
           base_shared: true
           base_shared_required: true
           base_owner_id: "fridge_peering_mode"

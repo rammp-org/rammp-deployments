@@ -1525,7 +1525,9 @@ nodes:
       - id: sam3_docker
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-perception/sam3:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
+          # Subscribes to a camera only while a detect or tracking session needs it, dropped 10 s after the last
+          # use (rammp-perception#40): idle CPU ~7% -> ~0.3%.
+          image: ghcr.io/rammp-org/rammp-perception/sam3:sha-50a899d9002cb70de16a28546068531abdcdf727
           runtime: nvidia
           network_mode: host
           ipc: host

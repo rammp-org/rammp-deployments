@@ -45,6 +45,9 @@ def test_a_run_gets_the_errors_its_engine_logged_since_it_started():
         (20.0, "the open stopped short"),
     ]
     assert errors.take("fridge", since=0.0) == []  # taken once
+    assert (
+        errors.take_warnings("fridge", since=0.0) == []
+    )  # a warning is level 30 and up
     assert errors.take("microwave", since=0.0) == [(13.0, "another engine's")]
 
 
@@ -80,3 +83,27 @@ def test_the_rows_written_are_read_back_by_run_and_summarised(tmp_path):
     assert "log 71.5 s the open stopped short" in " ".join(text.split())
     with pytest.raises(SystemExit):
         reasons.summary(tmp_path / "2026-12-10" / "none")
+
+
+def test_a_runs_last_warnings_are_kept_apart_from_its_errors():
+    errors = reasons.EngineErrors()
+    errors.on_log("place_mug", 30, "from the run before", 5.0)
+    for n in range(reasons.WARN_LINES + 2):
+        errors.on_log("place_mug", 30, f"warning {n}", 10.0 + n)
+    errors.on_log("place_mug", 30, "UI: Stop pressed; cancelling the action", 20.0)
+    errors.on_log("place_mug", 40, "an error", 21.0)
+    assert errors.take("place_mug", since=10.0) == [(21.0, "an error")]
+    warned = errors.take_warnings("place_mug", since=10.0)
+    assert len(warned) == reasons.WARN_LINES
+    assert warned[-1] == (20.0, "UI: Stop pressed; cancelling the action")
+    assert errors.take_warnings("place_mug", since=0.0) == []  # taken once
+    rows = reasons.log_rows(RUN, 10.0, warned[-1:], "warning")
+    assert [(r["source"], r["at_s"], r["text"]) for r in rows] == [
+        ("warning", "10.0", "UI: Stop pressed; cancelling the action")
+    ]
+
+
+def test_a_run_with_nothing_to_find_says_so():
+    (row,) = reasons.silent_row(RUN)
+    assert row["source"] == "none" and row["text"] == reasons.SILENT
+    assert (row["task_start"], row["engine"]) == (RUN["start"], RUN["engine"])

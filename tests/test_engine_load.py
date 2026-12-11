@@ -232,3 +232,28 @@ def test_summary_splits_idle_from_busy_and_flags_idle_above_the_limit(tmp_path):
     assert "feeding" not in load.summary(day / "dry_run_1")
     with pytest.raises(SystemExit):
         load.summary(day / "nope")
+
+
+def test_the_monitors_own_container_is_a_row_that_is_never_idle(tmp_path):
+    """scripts/monitor.py adds itself to the engines, with a state of its own."""
+    engine_load = load.EngineLoad(idle_cpu_limit=10.0)
+    own = C("m1", "claude-monitor", "ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3")
+    rows = []
+    for n in range(20):  # past the alert window, at 50% of a core throughout
+        engine_load.states.on_status("monitor", "watching", n * 5.0)
+        found, alerts = engine_load.sample(
+            ENGINES | {"monitor"},
+            [own],
+            {"m1": (n * 2_500_000, 50 * 2**20)},
+            n * 5.0,
+            WALL + timedelta(seconds=5 * n),
+        )
+        assert alerts == []
+        rows += found
+    assert {(r["engine"], r["state"], r["cpu_pct"]) for r in rows} == {
+        ("monitor", "watching", "50.0")
+    }
+    load.append_rows(tmp_path / load.CSV_NAME, rows)
+    (entry,) = load.load_stats([tmp_path / load.CSV_NAME])
+    assert entry["idle"] is None and entry["busy"]["cpu"] == 50.0
+    assert entry["busy"]["mem"] == 50

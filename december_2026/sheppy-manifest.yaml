@@ -821,11 +821,13 @@ nodes:
     #                force, so two sessions with different DDS settings can be compared. It reads
     #                the kernel's counters and sends nothing. From the host, now:
     #                python3 scripts/network_load.py now
-    # Its cost on snorlax, 2026-12-10, fourteen engines up (% of one core, steady state): 7.8% and
-    # 39 MB with every part on. The node alone, every part off, is 2.1% and 38 MB (ROS and DDS);
-    # on top of that reasons adds 1.9% (/rosout, and a result client per engine), timing 1.8%,
-    # versions 1.2% (most of it /diagnostics), engine_load 0.3%, and firmware nothing measurable
-    # (a few datagrams a session). network was added after that measurement and is not in it.
+    # Its cost: engine_load records this node's own container too, as engine "monitor" (state
+    # "watching"), so every session's engine_load.csv and summary say what watching cost. On
+    # snorlax, 2026-12-10, fourteen engines up, before the network part (% of one core, steady
+    # state): 7.8% and 39 MB with the other five parts on. The node alone, every part off, is
+    # 2.1% and 38 MB (ROS and DDS); on top of that reasons adds 1.9% (/rosout, and a result
+    # client per engine), timing 1.8%, versions 1.2% (most of it /diagnostics), engine_load 0.3%,
+    # and firmware nothing measurable (a few datagrams a session).
     # Live, on the host: the boards' firmware, and each engine's state, its task and for how long,
     # its CPU and memory:
     #   watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt

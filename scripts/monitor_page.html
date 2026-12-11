@@ -232,8 +232,9 @@ function renderDay(doc) {
 
   const failed = runs.filter(r => r.o !== "succeeded").reverse();
   $("why").innerHTML = failed.length ? failed.map(r => {
-    const why = (r.reasons || []).map(([source, text]) => source === "log"
+    const why = (r.reasons || []).map(([source, text]) => source === "log" || source === "warning"
       ? `<div class="log">${esc(text)}</div>`
+      : source === "none" ? `<div class="none">No reason given: ${esc(text)}.</div>`
       : `<div><b>${esc(source === "suggestion" ? "Suggests: " : "")}</b>${source === "result" ? `<b>${esc(text)}</b>` : esc(text)}</div>`).join("");
     return `<tr><td class="n">${esc(r.s)} ${esc(r.at)}</td><td>${esc(nice(r.t))}</td><td class="n">${esc(fmt(Number(r.d)))}</td><td>${esc(String(r.o).replace(/_/g, " "))}</td><td class="why${why ? "" : " none"}">${why || "–"}</td></tr>`;
   }).join("") : `<tr><td colspan="5" class="none">Every run succeeded.</td></tr>`;
@@ -312,7 +313,7 @@ function renderMonitor() {
         `<td class="n e">${i ? whole(i.min) : "–"}</td><td class="n cpu">${i ? one(i.cpu) : "–"}</td><td class="n">${i ? one(i.p95) : "–"}</td><td class="n">${i ? one(i.max) : "–"}</td><td class="n">${i ? `${whole(i.mem_low)}–${whole(i.mem_high)}` : "–"}</td>` +
         `<td class="n e">${b ? whole(b.min) : "–"}</td><td class="n">${b ? one(b.cpu) : "–"}</td><td class="n">${b ? one(b.max) : "–"}</td><td class="n">${b ? whole(b.mem) : "–"}</td></tr>`;
     }).join("");
-    parts.push(`<h3>Engine load</h3><p class="lede">${hot.length ? `${hot.length} of ${load.length} containers idled above ${limit}% of a core (marked, first).` : `No container idled above ${limit}% of a core.`} CPU is the mean % of one core, sampled every 5 s; min is minutes sampled. Idle memory is lowest–highest: growth while idle is a leak. A container's start-up counts as idle.</p>` +
+    parts.push(`<h3>Engine load</h3><p class="lede">${hot.length ? `${hot.length} of ${load.length} containers idled above ${limit}% of a core (marked, first).` : `No container idled above ${limit}% of a core.`} CPU is the mean % of one core, sampled every 5 s; min is minutes sampled. Idle memory is lowest–highest: growth while idle is a leak. A container's start-up counts as idle. The monitor's own container is listed as monitor, always busy.</p>` +
       `<div class="scroll"><table><thead><tr><th></th><th class="g" colspan="5">Idle</th><th class="g" colspan="4">Busy</th></tr>` +
       `<tr><th>Engine</th><th class="n e">Min</th><th class="n">CPU %</th><th class="n">p95</th><th class="n">Max</th><th class="n">Mem MB</th><th class="n e">Min</th><th class="n">CPU %</th><th class="n">Max</th><th class="n">Mem MB</th></tr></thead><tbody>${rows}</tbody></table></div>`);
   }

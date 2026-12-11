@@ -17,7 +17,8 @@ off):
                  asked for once the run is over, and the errors its node logged meanwhile
                  (scripts/task_reasons.py says how); needs timing
     engine_load  each engine container's CPU and memory, and its engine's state at the time,
-                 flagging an engine that is idle yet busy (scripts/engine_load.py says how);
+                 flagging an engine that is idle yet busy (scripts/engine_load.py says how),
+                 and this node's own container as "monitor", state "watching";
                  idle_cpu_limit (% of one core) and load_interval_s tune it
     versions     every container's image (tag, exact build, when it was built, and the commit
                  and repository it was built from where the image says), and any /diagnostics value
@@ -88,6 +89,12 @@ NOW_NAME = "now.txt"
 DEFAULT_LABEL = "session_"
 DRY_RUN_LABEL = "dry_run_"
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+# The monitor's own container in engine_load.csv: found as an engine's is, by its name
+# (sheppy-monitor, or whatever-monitor when started by hand), and never idle, so it is
+# summarised as busy and no idle alert is raised for it.
+SELF = "monitor"
+SELF_STATE = "watching"
+
 PARTS = ("timing", "reasons", "engine_load", "versions", "firmware", "network")
 RESULT_SUFFIX = "/execute_action/_action/get_result"
 NOT_SUCCEEDED = ("aborted", "canceled")  # the outcomes an engine has an answer for
@@ -410,21 +417,25 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
     result_clients: dict = {}
 
     def on_log(msg) -> None:
-        if msg.level < task_reasons.ERROR_LEVEL:
+        if msg.level < task_reasons.WARN_LEVEL:
             return
         engine = task_reasons.node_engine(msg.name, engines)
         if engine is not None:
             errors.on_log(engine, msg.level, msg.msg, time.monotonic())
 
-    def ask_why(run: task_timer.Run, folder: Path) -> None:
+    def ask_why(run: task_timer.Run, folder: Path, logged: bool) -> None:
         """Ask the engine for the goal's result; its answer is written when it comes. Its
-        server holds a finished goal's result for whoever asks: nothing runs again."""
+        server holds a finished goal's result for whoever asks: nothing runs again.
+        `logged`: the run has log rows already. With neither those nor an answer, the run
+        gets the row that says there was nothing to find."""
+        row = run.row()
+        silent = [] if logged else task_reasons.silent_row(row)
         client = result_clients.get(run.engine)
         if client is None or run.goal_id is None or not client.service_is_ready():
+            task_reasons.append_rows(folder, silent)
             return
         request = action.Impl.GetResultService.Request()
         request.goal_id.uuid = list(run.goal_id)
-        row = run.row()
 
         def answered(future) -> None:
             try:
@@ -432,21 +443,27 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
                 rows = task_reasons.result_rows(
                     row, result.error_code, result.recoverable, list(result.suggestions)
                 )
-                task_reasons.append_rows(folder, rows)
+                task_reasons.append_rows(folder, rows or silent)
             except Exception as e:  # noqa: BLE001 - a reason never stops the monitor
                 log.warning(f"no result from {run.engine} for {run.action}: {e}")
+                task_reasons.append_rows(folder, silent)
 
         client.call_async(request).add_done_callback(answered)
 
     def write_reasons(run: task_timer.Run, folder: Path) -> None:
         lines = errors.take(run.engine, run.start)
+        warned = errors.take_warnings(run.engine, run.start)
         if run.outcome == "succeeded":
             return
-        task_reasons.append_rows(
-            folder, task_reasons.log_rows(run.row(), run.start, lines)
-        )
+        # Its errors, or with none its last warnings: a run the operator stopped says so there.
+        rows = task_reasons.log_rows(
+            run.row(), run.start, lines
+        ) or task_reasons.log_rows(run.row(), run.start, warned, "warning")
+        task_reasons.append_rows(folder, rows)
         if run.outcome in NOT_SUCCEEDED:
-            ask_why(run, folder)
+            ask_why(run, folder, bool(rows))
+        elif not rows:
+            task_reasons.append_rows(folder, task_reasons.silent_row(run.row()))
 
     def session() -> Path | None:
         """This session's folder, or None while recording is off."""
@@ -584,7 +601,10 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
             path = engine_load.cgroup_dir(engine_load.CGROUP_ROOT, c.id)
             usage[c.id] = engine_load.read_usage(path) if path else None
         wall = datetime.now().astimezone()
-        rows, alerts = load.sample(engines, found, usage, time.monotonic(), wall)
+        now = time.monotonic()
+        # This node's own container, a row like any engine's: what watching costs.
+        load.states.on_status(SELF, SELF_STATE, now)
+        rows, alerts = load.sample(engines | {SELF}, found, usage, now, wall)
         for line in alerts:
             log.warning(line)
         folder = session()
@@ -773,7 +793,13 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
     try:
         rclpy.spin(node)
     except (KeyboardInterrupt, ExternalShutdownException):
-        print("monitor: stopped", flush=True)  # the context is gone: no ROS log
+        pass
+    except Exception:
+        # The stop can land mid-wait instead, and then rclpy raises whatever the dead context
+        # made of it (an RCLError): an error only while ROS is still up.
+        if rclpy.ok():
+            raise
+    print("monitor: stopped", flush=True)  # the context is gone: no ROS log
 
 
 def main(argv: list[str]) -> int:

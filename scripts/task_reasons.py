@@ -2,7 +2,7 @@
 """Why a task did not succeed (the monitor's reasons part): what its engine answered, and the
 errors it logged meanwhile.
 
-Two sources, each a row of a session's task_reasons.csv, under the run they belong to (its
+Four sources, each a row of a session's task_reasons.csv, under the run they belong to (its
 start, engine and action, as in task_times.csv):
 
     result  the engine's answer to the goal: its error code, whether it calls the failure
@@ -11,6 +11,12 @@ start, engine and action, as in task_times.csv):
     log     each error the engine's node logged while the run was under way (/rosout, level
             ERROR and up), with how far into the run it came. These are there for an engine
             that died, too.
+    warning the engine's last warnings of the run (level WARN), kept only when it logged no
+            error: a run the operator stopped says so in a warning ("UI: Stop pressed;
+            cancelling the action") and nowhere else.
+    none    one row saying so, when the engine gave no error code and logged nothing at
+            warning or above (an engine that went away mid-run): the run was looked at, and
+            there was nothing to find.
 
 No ROS here: scripts/monitor.py feeds it. `python3 scripts/task_reasons.py <folder>` prints a
 session's, a day's, or every day's.
@@ -25,6 +31,10 @@ from pathlib import Path
 NAME = "task_reasons.csv"
 FIELDS = ("task_start", "engine", "action", "source", "at_s", "text")
 ERROR_LEVEL = 40  # rcl_interfaces/msg/Log: ERROR; FATAL is 50
+WARN_LEVEL = 30
+# How many of a run's last warnings stand in for errors it did not log.
+WARN_LINES = 3
+SILENT = "the engine gave no error code and logged no warning or error"
 # An engine in a loop can log the same error many times a second: what one run keeps.
 MAX_LINES = 20
 MAX_TEXT = 500
@@ -42,20 +52,26 @@ class EngineErrors:
 
     def __init__(self):
         self._lines: dict[str, list[tuple[float, str]]] = {}
+        self._warnings: dict[str, list[tuple[float, str]]] = {}
 
     def on_log(self, engine: str, level: int, text: str, now: float) -> None:
-        if level < ERROR_LEVEL:
+        if level < WARN_LEVEL:
             return
-        lines = self._lines.setdefault(engine, [])
+        errors = level >= ERROR_LEVEL
+        lines = (self._lines if errors else self._warnings).setdefault(engine, [])
         text = " ".join(text.split())[:MAX_TEXT]
         if lines and lines[-1][1] == text:
             return  # said again: once is the reason
         lines.append((now, text))
-        del lines[:-MAX_LINES]
+        del lines[: -(MAX_LINES if errors else WARN_LINES)]
 
     def take(self, engine: str, since: float) -> list[tuple[float, str]]:
         """The engine's errors from `since` (a run's start) on; the engine's are forgotten."""
         return [line for line in self._lines.pop(engine, []) if line[0] >= since]
+
+    def take_warnings(self, engine: str, since: float) -> list[tuple[float, str]]:
+        """The engine's last warnings from `since` on; forgotten as its errors are."""
+        return [line for line in self._warnings.pop(engine, []) if line[0] >= since]
 
 
 def _row(run_row: dict, source: str, at_s: str, text: str) -> dict:
@@ -69,10 +85,17 @@ def _row(run_row: dict, source: str, at_s: str, text: str) -> dict:
     }
 
 
-def log_rows(run_row: dict, start: float, lines: list[tuple[float, str]]) -> list[dict]:
-    """Rows for a run's logged errors. `run_row` is task_timer.Run.row(); `start` the run's
-    start on the clock the lines were stamped with."""
-    return [_row(run_row, "log", f"{at - start:.1f}", text) for at, text in lines]
+def log_rows(
+    run_row: dict, start: float, lines: list[tuple[float, str]], source: str = "log"
+) -> list[dict]:
+    """Rows for a run's logged errors (or, with source "warning", its warnings). `run_row` is
+    task_timer.Run.row(); `start` the run's start on the clock the lines were stamped with."""
+    return [_row(run_row, source, f"{at - start:.1f}", text) for at, text in lines]
+
+
+def silent_row(run_row: dict) -> list[dict]:
+    """The row of a run that did not succeed and gave no reason anywhere."""
+    return [_row(run_row, "none", "", SILENT)]
 
 
 def result_rows(

@@ -326,6 +326,7 @@ DEV_IMAGES = {
     "button_press": ("button_press_pinned", "button_press_dev"),
     "microwave_grab": ("microwave_grab_pinned", "microwave_grab_dev"),
     "go_home": ("go_home_pinned", "go_home_dev"),
+    "manual_close": ("manual_close_pinned", "manual_close_dev"),
     "feeding": ("rammp_feeding_pinned", "rammp_feeding_latest"),
     "drinking": ("rammp_drinking_pinned", "rammp_drinking_latest"),
     "sam3": ("sam3_pinned", "sam3_dev"),
@@ -410,18 +411,6 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
     assert rest(_profile(DEMO)) == rest(_profile(DEMO_DEV))
 
 
-# Parameters a local build may set ahead of the dev image: the hook open's speed-ups (engines #162).
-LOCAL_ONLY_PARAMS = {
-    "fridge": {
-        "open_hook_lags_deg",
-        "open_swing_checks",
-        "open_jaws_on_approach",
-        "open_hook_home_ahead",
-        "open_hook_approach_plan_s",
-    },
-}
-
-
 def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
     demo, dev, local = _profile(DEMO), _profile(DEMO_DEV), _profile(LOCAL)
     # DEMO_PINS: the local profile keeps the tagged build there, the dev profile its development image.
@@ -444,10 +433,7 @@ def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
             "image": None,
             "pull_policy": None,
         }
-        ahead = LOCAL_ONLY_PARAMS.get(name, set())
-        assert {
-            k: v for k, v in (local_alt.get("params") or {}).items() if k not in ahead
-        } == {k: v for k, v in (dev_alt.get("params") or {}).items() if k not in ahead}
+        assert local_alt.get("params") == dev_alt.get("params")
     # Every kitchen engine the dev profile runs on :dev, and feeding and drinking, are on local builds here.
     assert swapped == {
         n

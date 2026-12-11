@@ -5185,7 +5185,6 @@ nodes:
           runtime: nvidia
           network_mode: host
           ipc: host
-          runtime: nvidia
           # The node's installed executable, as the image's CMD runs it; sheppy appends
           # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
           command: ["/module_ws/install/fridge_peering_mode/lib/fridge_peering_mode/fridge_peering_mode_node"]

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Watch a test session from one node: how long every engine's tasks took, every engine's
-CPU and memory idle and busy, which software ran, and the chair's boards' firmware.
+CPU and memory idle and busy, which software ran, the chair's boards' firmware, and what
+DDS asks of the host's network.
 
     python3 /scripts/monitor.py --out /monitor     # the manifest's monitor node runs this
     watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt
@@ -8,7 +9,7 @@ CPU and memory idle and busy, which software ran, and the chair's boards' firmwa
     python3 scripts/monitor.py next-label /home/snorlax/daily/data/monitor [--prefix dry_run_]
 
 It moves nothing and commands nothing: it listens, reads, and asks the boards what they run.
-Five parts, each a ROS parameter of the node, all on by default (a profile's overrides turn one
+Six parts, each a ROS parameter of the node, all on by default (a profile's overrides turn one
 off):
 
     timing       each engine's runs and their phases (scripts/task_timer.py says how)
@@ -26,6 +27,11 @@ off):
                  network (board_net, a broadcast address) when the node starts and at each new
                  session (scripts/firmware.py says how); with versions on, the boards are
                  versions too, so a reflash between sessions is a "changed" row
+    network      the host's UDP traffic as DDS loads it: datagrams and fragments a second, the
+                 datagrams dropped at a full socket buffer and the container whose socket
+                 dropped them, each interface's traffic, and once a session the settings that
+                 bound it, Cyclone DDS's configuration among them (scripts/network_load.py
+                 says how, and which setting each number speaks to)
 
 Engines are found in the graph (a /<engine>/status String next to a /<engine>/execute_action),
 so a new engine needs no change here; timing and engine_load share one subscription to its
@@ -48,8 +54,10 @@ is off. Files there, by part:
     engine_load  engine_load.csv, idle_alerts.txt
     versions     versions.txt (what is running now), versions.csv (each change, as it came)
     firmware     firmware.json (each board's version, build time and more, as it answered)
+    network      network.csv, network_interfaces.csv, network_drops.csv, network.json
 <out>/now.txt is rewritten every load interval, recording or not: the boards' firmware, and
-each engine's state, the task it is running and for how long, its CPU and memory.
+the network's last interval, and each engine's state, the task it is running and for how long,
+its CPU and memory.
 
 `summary` and `next-label` need no ROS.
 """
@@ -68,10 +76,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import engine_load  # noqa: E402
-import firmware  # noqa: E402
-import task_reasons  # noqa: E402
-import task_timer  # noqa: E402
+import engine_load
+import firmware
+import network_load
+import task_reasons
+import task_timer
 
 LABEL_NAME = "label"
 RECORDING_NAME = "recording"
@@ -79,7 +88,7 @@ NOW_NAME = "now.txt"
 DEFAULT_LABEL = "session_"
 DRY_RUN_LABEL = "dry_run_"
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-PARTS = ("timing", "reasons", "engine_load", "versions", "firmware")
+PARTS = ("timing", "reasons", "engine_load", "versions", "firmware", "network")
 RESULT_SUFFIX = "/execute_action/_action/get_result"
 NOT_SUCCEEDED = ("aborted", "canceled")  # the outcomes an engine has an answer for
 
@@ -90,7 +99,7 @@ STATUS_TOPIC = re.compile(r"^/([A-Za-z0-9_]+)/status$")
 VERSIONS_EVERY_S = 30.0
 # A /diagnostics value whose key matches this is a version.
 VERSION_KEY = re.compile(
-    r"version|firmware|(^|_)fw(_|$)|git_?(sha|hash|commit)|build_id", re.I
+    r"version|firmware|(^|_)fw(_|$)|git_?(sha|hash|commit)|build_id", re.IGNORECASE
 )
 # The repository of the base image the fleet's images are built on (its OCI source label's
 # last part): an image with no labels of its own shows this one's.
@@ -323,6 +332,7 @@ def summary(path: Path, idle_cpu_limit: float = engine_load.IDLE_CPU_LIMIT) -> s
         ("Tasks", lambda: task_timer.summary(path)),
         ("Why runs did not succeed", lambda: task_reasons.summary(path)),
         ("Engine load", lambda: engine_load.summary(path, idle_cpu_limit)),
+        ("Network", lambda: network_load.summary(path)),
     ):
         try:
             sections.append(f"{title}\n\n{make()}")
@@ -382,6 +392,7 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
     timing = task_timer.TaskTimes()
     load = engine_load.EngineLoad(limit, interval)
     versions = Versions()
+    network = network_load.NetworkLoad()
     boards = firmware.Firmware(
         query=lambda: firmware.query_boards(board_net), log=log.info
     )
@@ -583,6 +594,71 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
                 with (folder / engine_load.ALERTS_NAME).open("a") as f:
                     f.writelines(line + "\n" for line in alerts)
 
+    said = {"sockets": False, "dropping": False}
+
+    def sample_network() -> None:
+        try:
+            counters = {**network_load.read_snmp(), **network_load.read_softnet()}
+            interfaces = network_load.read_interfaces()
+        except (OSError, ValueError) as e:
+            log.warning(f"no network counters: {e}", throttle_duration_sec=60)
+            return
+        try:
+            sockets = network_load.udp_sockets()
+        except OSError as e:
+            sockets = None
+            if not said["sockets"]:
+                log.warning(
+                    f"no UDP socket list ({e}): drops are not told apart by socket"
+                )
+                said["sockets"] = True
+        # A socket belongs to the container whose cgroup it was made in.
+        found = containers(VERSIONS_EVERY_S) or []
+        names = network_load.cgroup_names(
+            engine_load.CGROUP_ROOT, {c.id: c.name for c in found}
+        )
+        graph = (len(node.get_node_names()), len(node.get_topic_names_and_types()))
+        by_id = {c.id: c.name for c in found}
+
+        def holder(inode: int) -> str | None:
+            held = network_load.socket_container(inode)
+            return None if held is None else by_id.get(held, "host")
+
+        row, rows, drops = network.sample(
+            counters,
+            interfaces,
+            sockets,
+            names,
+            time.monotonic(),
+            datetime.now().astimezone(),
+            graph,
+            holder,
+        )
+        if row is None:
+            return
+        dropping = bool(row["rcvbuf_drops"])
+        if dropping and not said["dropping"]:
+            whose = ", ".join(sorted({d["container"] for d in drops})) or "unknown"
+            log.warning(
+                f"network: {row['rcvbuf_drops']} datagrams dropped at a full receive buffer"
+                f" in the last {interval:g} s ({whose})"
+            )
+        said["dropping"] = dropping
+        folder = session()
+        if folder is None:
+            return
+        network_load.append_rows(
+            folder / network_load.CSV_NAME, [row], network_load.FIELDS
+        )
+        network_load.append_rows(
+            folder / network_load.INTERFACES_NAME, rows, network_load.INTERFACE_FIELDS
+        )
+        network_load.append_rows(
+            folder / network_load.DROPS_NAME, drops, network_load.DROP_FIELDS
+        )
+        if not (folder / network_load.SETTINGS_NAME).exists():
+            network_load.write_settings(folder, network_load.settings())
+
     def write_now() -> None:
         wall = datetime.now().astimezone()
         label = read_label(out_dir) or "(no label)"
@@ -597,6 +673,8 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
             head += (
                 "\nfirmware: no board answered" if not asking and not answered else ""
             )
+        if on["network"]:
+            head += "\n" + network.now_line()
         if on["engine_load"]:
             body = load.now_text(tasks_now())
         else:
@@ -650,6 +728,8 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
     def tick() -> None:
         if on["engine_load"]:
             sample_load()
+        if on["network"]:
+            sample_network()
         write_now()
 
     if on["engine_load"] and not engine_load.CGROUP_ROOT.is_dir():
@@ -686,10 +766,14 @@ def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
     log.info(
         f"session {read_label(out_dir)}: {out_dir}/<date>/<label>/; now: {out_dir}/{NOW_NAME}"
     )
+    from rclpy.executors import ExternalShutdownException
+
+    # A stop (docker stop, sheppy down: SIGTERM) ends the node as an interrupt does: every row
+    # is on disk as it is written, so there is nothing to finish and no error to report.
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
+    except (KeyboardInterrupt, ExternalShutdownException):
+        print("monitor: stopped", flush=True)  # the context is gone: no ROS log
 
 
 def main(argv: list[str]) -> int:

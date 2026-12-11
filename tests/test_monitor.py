@@ -340,6 +340,7 @@ def test_the_node_runs_every_part_from_this_checkout_by_default():
         "task_reasons.py",
         "engine_load.py",
         "firmware.py",
+        "network_load.py",
     ):
         assert (REPO / "scripts" / script).is_file()
     assert "/home/snorlax/daily/data/monitor:/monitor" in volumes
@@ -383,7 +384,13 @@ def test_the_host_script_runs_the_manifests_container_under_sheppys_name():
     assert "name=sheppy-monitor\n" in script
     for key, value in container["environment"].items():
         assert f"-e {key}={value}" in script
-    for flag in ("--network host", "--ipc host", "python3 -u /scripts/monitor.py --out /monitor"):
+    for flag in (
+        "--network host",
+        "--ipc host",
+        "--pid host",
+        "--cap-add SYS_PTRACE",
+        "python3 -u /scripts/monitor.py --out /monitor",
+    ):
         assert flag in script
     for mount in (
         ":/etc/cyclonedds/robot.xml:ro",

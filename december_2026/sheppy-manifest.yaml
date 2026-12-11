@@ -794,14 +794,14 @@ nodes:
       # No mock: nothing in the graph consumes it.
 
   - name: monitor
-    description: Watches a test session — each engine's task and phase times, its CPU and memory idle and busy, what software ran, and the boards' firmware
+    description: Watches a test session — each engine's task and phase times, its CPU and memory idle and busy, what software ran, the boards' firmware, and the host's DDS traffic
     select: single
     # scripts/monitor.py, run from this checkout (its docstring says what each part records and
     # where). It moves nothing: it listens to small messages (each engine's status, action status
     # and progress; /diagnostics), reads the container list and the host's cgroups, and asks the
     # chair's boards their firmware (a UDP datagram each, never their TCP service link). Engines
     # are found in the graph, so an engine added to a profile is watched with no change here.
-    # Five parts, each a parameter below, all on; a profile's overrides turn one off:
+    # Six parts, each a parameter below, all on; a profile's overrides turn one off:
     #   timing       how long each task and each of its phases took (scripts/task_timer.py)
     #   reasons      why a run did not succeed: the engine's answer to the goal (error code,
     #                suggestions), asked for after the run, and the errors its node logged during
@@ -814,11 +814,18 @@ nodes:
     #   firmware     what the MIB, the HMI and the PACE boards run (version, build time), asked on
     #                the board network at start and at each new session (scripts/firmware.py), in
     #                the session's firmware.json. From the host, now: python3 scripts/firmware.py
+    #   network      what DDS asks of the host's network (scripts/network_load.py): UDP datagrams
+    #                and IP fragments a second, the datagrams dropped at a full socket buffer and
+    #                the container whose socket dropped them, each interface's traffic, and in
+    #                the session's network.json the sysctls and Cyclone DDS configuration in
+    #                force, so two sessions with different DDS settings can be compared. It reads
+    #                the kernel's counters and sends nothing. From the host, now:
+    #                python3 scripts/network_load.py now
     # Its cost on snorlax, 2026-12-10, fourteen engines up (% of one core, steady state): 7.8% and
     # 39 MB with every part on. The node alone, every part off, is 2.1% and 38 MB (ROS and DDS);
     # on top of that reasons adds 1.9% (/rosout, and a result client per engine), timing 1.8%,
     # versions 1.2% (most of it /diagnostics), engine_load 0.3%, and firmware nothing measurable
-    # (a few datagrams a session).
+    # (a few datagrams a session). network was added after that measurement and is not in it.
     # Live, on the host: the boards' firmware, and each engine's state, its task and for how long,
     # its CPU and memory:
     #   watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt
@@ -844,9 +851,15 @@ nodes:
           image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3
           network_mode: host
           ipc: host
+          # The network part names the container whose socket dropped datagrams by finding the
+          # process that holds the socket open (scripts/network_load.py's socket_container): the
+          # host's processes, and leave to read their open files. It reads, and only when a
+          # socket drops. Without these two, such a socket's container is "unknown".
+          pid: host
+          cap_add: [SYS_PTRACE]
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
-            # monitor.py and the parts it imports (task_timer.py, engine_load.py).
+            # monitor.py and the parts it imports (task_timer.py, engine_load.py, ...).
             - ../scripts:/scripts:ro
             # The container list (engine_load, versions): the script only GETs /containers/json.
             # A socket mount can't be made read-only, so this is the Docker API whole.
@@ -870,6 +883,11 @@ nodes:
           engine_load: true
           versions: true
           firmware: true
+          # The host's UDP counters and sockets, read through this container's host network.
+          network: true
+          # true: each session is an official dry run, dry_run_<n> (the profile brought up for
+          # dry runs sets it); false: session_<n>. A label given to monitor.sh wins either way.
+          dry_run: false
           # Where the boards are asked: the board network's broadcast address (the robot's
           # network.yaml, eno1). Host networking reaches it.
           board_net: 192.168.4.255

@@ -24,6 +24,7 @@ from conftest import load_script
 REPO = Path(__file__).resolve().parent.parent
 page = load_script("monitor_page")
 task_reasons = load_script("task_reasons")
+network_load = load_script("network_load")
 
 FRIDGE_A = "ghcr.io/rammp-org/engines/fridge:dev (aaaaaaaaaaaa), built 2026-12-09 18:05"
 FRIDGE_B = "ghcr.io/rammp-org/engines/fridge:dev (bbbbbbbbbbbb), built 2026-12-10 09:00"
@@ -268,3 +269,47 @@ def test_a_site_has_its_data_plain_or_encrypted_never_both(tmp_path):
     assert b"dry_run_1" not in (site / "data.enc").read_bytes()
     page.build([monitor], site)
     assert (site / "data.json").exists() and not (site / "data.enc").exists()
+
+
+def test_a_session_has_its_network_and_the_settings_it_ran_under(tmp_path):
+    folder = tmp_path / "2026-12-10" / "session_5"
+    record_session(folder, "2026-12-10")
+    assert page.session(folder, "monitor")["network"] is None
+    network_load.append_rows(
+        folder / network_load.CSV_NAME,
+        [
+            {
+                "time": "2026-12-10T14:00:05-05:00",
+                "udp_in_s": "1000",
+                "rcvbuf_drops": 0,
+            },
+            {
+                "time": "2026-12-10T14:00:10-05:00",
+                "udp_in_s": "3000",
+                "rcvbuf_drops": 50,
+            },
+        ],
+        network_load.FIELDS,
+    )
+    network_load.append_rows(
+        folder / network_load.DROPS_NAME,
+        [{"time": "t", "container": "sheppy-fridge", "rcvbuf_kb": "416", "drops": 50}],
+        network_load.DROP_FIELDS,
+    )
+    network_load.write_settings(
+        folder,
+        {
+            "sysctls": {"net.core.rmem_max": "33554432", "net.core.wmem_max": None},
+            "interfaces": {"eno1": {"mtu": "1500"}, "odd": {}},
+            "cyclonedds": {"file:///etc/cyclonedds/robot.xml": "<CycloneDDS/>"},
+        },
+    )
+    found = page.session(folder, "monitor")["network"]
+    assert found["udp_in_s"] == 2000 and found["rcvbuf_drops"] == 50
+    assert found["rcvbuf_drop_pct"] == 0.25
+    assert found["dropping"][0]["container"] == "sheppy-fridge"
+    assert found["sysctls"] == {"net.core.rmem_max": "33554432"}
+    assert found["mtu"] == {"eno1": "1500"}
+    assert found["cyclonedds"] == {"file:///etc/cyclonedds/robot.xml": "<CycloneDDS/>"}
+    # It goes in the page's data as it is.
+    json.dumps(found)

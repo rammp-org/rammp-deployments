@@ -38,6 +38,8 @@ h2{font-size:clamp(22px,2.4vw,28px);font-weight:700;margin-bottom:6px}
 .figs span{font-size:14px}
 .strip{padding:clamp(24px,3vw,44px) max(4vw,16px,env(safe-area-inset-right,0px)) clamp(24px,3vw,44px) max(3vw,16px)}
 .lede{color:var(--mute);margin:0 0 18px;font-size:15px}
+details{margin:0 0 18px}summary{cursor:pointer;color:var(--mute);font-size:15px;margin:0 0 10px}
+pre{overflow-x:auto;font-size:13px;margin:0 0 18px;white-space:pre-wrap}
 .key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-bottom:12px}
 .key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .row{display:grid;grid-template-columns:15.5em minmax(0,1fr) 3.6em;align-items:center;gap:12px;padding-block:5px;border-top:1px solid var(--rule)}
@@ -314,6 +316,37 @@ function renderMonitor() {
       `<div class="scroll"><table><thead><tr><th></th><th class="g" colspan="5">Idle</th><th class="g" colspan="4">Busy</th></tr>` +
       `<tr><th>Engine</th><th class="n e">Min</th><th class="n">CPU %</th><th class="n">p95</th><th class="n">Max</th><th class="n">Mem MB</th><th class="n e">Min</th><th class="n">CPU %</th><th class="n">Max</th><th class="n">Mem MB</th></tr></thead><tbody>${rows}</tbody></table></div>`);
   }
+  const net = m.network;
+  if (net) {
+    const count = n => Number(n || 0).toLocaleString("en-US");
+    const lost = [
+      ["Dropped at a full receive buffer", net.rcvbuf_drops, `${Number(net.rcvbuf_drop_pct).toFixed(3)}% of datagrams in, in ${net.drop_intervals} of ${net.intervals} intervals. Cyclone's SocketReceiveBufferSize, capped by net.core.rmem_max.`],
+      ["Datagrams lost to a lost fragment", net.reasm_fails, "One IP fragment missing loses the whole datagram: MaxMessageSize and FragmentSize against the interface's MTU."],
+      ["Send-buffer errors", net.sndbuf_errors, "A writer faster than its socket drains: SocketSendBufferSize, net.core.wmem_max."],
+      ["Dropped before any socket", net.softnet_drops, `The kernel's per-CPU backlog was full (net.core.netdev_max_backlog). Receive processing ran out of budget ${count(net.softnet_squeezed)} times.`],
+    ];
+    const clean = lost.every(l => !Number(l[1]));
+    parts.push(`<h3>Network</h3><p class="lede">${clean ? "Nothing was dropped." : `${count(net.rcvbuf_drops)} datagrams were dropped at a full receive buffer.`} ` +
+      `UDP in: ${count(net.udp_in_s)} datagrams a second on average (p95 ${count(net.udp_in_p95)}, peak ${count(net.udp_in_peak)}); out: ${count(net.udp_out_s)}. IP fragments in: ${count(net.frags_in_s)} a second.` +
+      `${net.nodes ? ` At most ${count(net.nodes)} nodes, ${count(net.topics)} topics and ${count(net.udp_sockets)} UDP sockets.` : ""} Read from the host's counters every 5 s, over ${whole(net.minutes)} min.</p>` +
+      `<div class="scroll"><table><thead><tr><th>Lost</th><th class="n">Count</th><th>What it speaks to</th></tr></thead><tbody>${lost.map(l =>
+        `<tr class="${Number(l[1]) ? "hot" : ""}"><td>${esc(l[0])}</td><td class="n">${count(l[1])}</td><td>${esc(l[2])}</td></tr>`).join("")}</tbody></table></div>`);
+    if ((net.dropping || []).length) {
+      parts.push(`<p class="lede">Whose sockets dropped, and the receive buffer the socket really had:</p><div class="scroll"><table><thead><tr><th>Container</th><th class="n">Drops</th><th class="n">Intervals</th><th class="n">Buffer KB</th></tr></thead><tbody>${net.dropping.map(d =>
+        `<tr><td>${esc(d.container)}</td><td class="n">${count(d.drops)}</td><td class="n">${count(d.intervals)}</td><td class="n">${Number(d.rcvbuf_kb) ? count(d.rcvbuf_kb) : "not known"}</td></tr>`).join("")}</tbody></table></div>`);
+    }
+    if ((net.interfaces || []).length) {
+      parts.push(`<div class="scroll"><table><thead><tr><th>Interface</th><th class="n">MTU</th><th class="n">In Mbit/s</th><th class="n">Peak</th><th class="n">Out Mbit/s</th><th class="n">Peak</th><th class="n">Multicast in /s</th><th class="n">Drops</th><th class="n">Errors</th></tr></thead><tbody>${net.interfaces.map(i =>
+        `<tr class="${Number(i.drops) || Number(i.errors) ? "hot" : ""}"><td>${esc(i.interface)}</td><td class="n">${esc((net.mtu || {})[i.interface] || "–")}</td><td class="n">${Number(i.rx_mbit).toFixed(2)}</td><td class="n">${one(i.rx_peak)}</td><td class="n">${Number(i.tx_mbit).toFixed(2)}</td><td class="n">${one(i.tx_peak)}</td><td class="n">${whole(i.multicast_s)}</td><td class="n">${count(i.drops)}</td><td class="n">${count(i.errors)}</td></tr>`).join("")}</tbody></table></div>`);
+    }
+    const sysctls = Object.entries(net.sysctls || {}), files = Object.entries(net.cyclonedds || {}).filter(f => f[1]);
+    if (sysctls.length || files.length) {
+      parts.push(`<details><summary>The settings this session ran under</summary>` +
+        (sysctls.length ? `<div class="scroll"><table><thead><tr><th>Host setting</th><th>Value</th></tr></thead><tbody>${sysctls.map(s =>
+          `<tr><td class="v">${esc(s[0])}</td><td class="v">${esc(s[1])}</td></tr>`).join("")}</tbody></table></div>` : "") +
+        files.map(f => `<p class="lede">${esc(f[0])}</p><pre class="v">${esc(f[1])}</pre>`).join("") + `</details>`);
+    }
+  }
   const containers = versions.filter(v => v.kind === "container");
   if (containers.length) {
     parts.push(`<h3>Containers</h3><p class="lede">Everything that was up at any time in the session, with its last build. A commit shows only where the image states one.</p>` +
@@ -428,7 +461,7 @@ load().then(found => {
   }
   data = found;
   docs = data.days.map(d => toDoc(d, null));
-  mon = data.days.flatMap(d => d.sessions.filter(s => s.versions.length || s.load.length).map(s => ({ ...s, day: d.day, idle_cpu_limit: data.idle_cpu_limit })));
+  mon = data.days.flatMap(d => d.sessions.filter(s => s.versions.length || s.load.length || s.network).map(s => ({ ...s, day: d.day, idle_cpu_limit: data.idle_cpu_limit })));
   show();
 }).catch(e => message(`The records could not be loaded (${e.message}).`));
 }

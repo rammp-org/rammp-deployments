@@ -95,6 +95,7 @@ start)
         [ -z "$label" ] || labelled=(--label "$label")
         docker rm -f "$name" >/dev/null 2>&1 || true
         docker run -d --rm --name "$name" --label monitor.started_by=script --network host --ipc host \
+            --pid host --cap-add SYS_PTRACE \
             -v "$root/december_2026/config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro" \
             -v "$here:/scripts:ro" \
             -v /var/run/docker.sock:/var/run/docker.sock \

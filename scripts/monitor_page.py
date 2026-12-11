@@ -39,6 +39,7 @@ from pathlib import Path
 
 import engine_load
 import firmware
+import network_load
 import task_reasons
 import task_timer
 
@@ -168,6 +169,36 @@ def differences(before: list[dict], after: list[dict]) -> list[dict]:
     return found
 
 
+def network(folder: Path) -> dict | None:
+    """network_load.stats of the session, rounded for the page, with the settings it ran
+    under; None when the session recorded no network."""
+    if not (folder / network_load.CSV_NAME).exists():
+        return None
+    stats = network_load.stats(folder)
+    if stats is None:
+        return None
+
+    def rounded(value):
+        return round(value, 3) if isinstance(value, float) else value
+
+    found = {k: rounded(v) for k, v in stats.items() if not isinstance(v, list)}
+    found["interfaces"] = [
+        {k: rounded(v) for k, v in i.items()} for i in stats["interfaces"]
+    ]
+    found["dropping"] = stats["dropping"]
+    settings = network_load.read_settings(folder) or {}
+    found["sysctls"] = {
+        k: v for k, v in (settings.get("sysctls") or {}).items() if v is not None
+    }
+    found["mtu"] = {
+        name: i.get("mtu")
+        for name, i in (settings.get("interfaces") or {}).items()
+        if i.get("mtu")
+    }
+    found["cyclonedds"] = settings.get("cyclonedds") or {}
+    return found
+
+
 def _alerts(folder: Path) -> list[str]:
     path = folder / engine_load.ALERTS_NAME
     return path.read_text().splitlines() if path.exists() else []
@@ -182,11 +213,16 @@ def session(folder: Path, source: str) -> dict | None:
         "runs": runs(folder),
         "load": load(folder),
         "alerts": _alerts(folder),
+        "network": network(folder),
         "versions": ran,
         "changes": changed,
     }
     times = [run["start"] for run in found["runs"]]
-    for name, column in ((engine_load.CSV_NAME, "time"), (VERSIONS_CSV, "time")):
+    for name, column in (
+        (engine_load.CSV_NAME, "time"),
+        (VERSIONS_CSV, "time"),
+        (network_load.CSV_NAME, "time"),
+    ):
         rows = _rows(folder / name)
         if rows:
             times += [rows[0][column], rows[-1][column]]

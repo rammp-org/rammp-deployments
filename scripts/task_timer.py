@@ -22,8 +22,9 @@ A phase lasts from the progress message that first names it to the next one nami
 (or the run's end): the phases are the engine's own, under its names, and a phase it never
 reports is not there. Time before the first one is "(start)".
 
-Each finished run goes in the monitor's session folder, <out>/<YYYY-MM-DD>/<label>/ (the local
-date the run started). Three files there, a run appended to each as it ends:
+Each finished run goes in the monitor's session folder, <out>/<YYYY-MM-DD>/<label>/ (the
+day the session began, so a session past midnight stays in one folder; scripts/monitor.py
+says how sessions are named). Three files there, a run appended to each as it ends:
     task_times.txt     for reading: a line per task, its phases under it
     task_times.csv     a row per task  (start, engine, action, duration_s, paused_s, outcome)
     task_phases.csv    a row per phase (task_start, engine, action, phase, start_s, duration_s, message)
@@ -67,6 +68,10 @@ PHASE_FIELDS = (
 CSV_NAME = "task_times.csv"
 PHASES_NAME = "task_phases.csv"
 TEXT_NAME = "task_times.txt"
+# A run timed while two copies of its engine were up: kept out of the two CSVs above.
+FLAGGED_NAME = "task_times_flagged.csv"
+FLAGGED_PHASES_NAME = "task_phases_flagged.csv"
+FLAGGED_FIELDS = (*FIELDS, "copies")
 
 STATUS_TOPIC = re.compile(r"^/([A-Za-z0-9_]+)/status$")
 GOAL_STATUS_SUFFIX = "/execute_action/_action/status"
@@ -315,7 +320,7 @@ class TaskTimes:
         return done
 
     def under_way(self, engine: str) -> Run | None:
-        """The engine's run in progress, if any."""
+        """The engine's run in progress, if any (an unconfirmed idle still counts)."""
         run = self._runs.get(engine)
         return run if run is not None and run.end is None else None
 
@@ -373,10 +378,16 @@ def read_label_text(text: str) -> str:
     return label.strip("._")[:60]
 
 
-def write_run(out_dir: Path, run: Run, label: str = "") -> None:
-    """Append a finished run to the three files of the day it started (its local date), in
-    the label's folder under it when there is a label."""
-    out_dir = out_dir / f"{run.start_wall:%Y-%m-%d}" / label
+def write_run(out_dir: Path, run: Run, label: str = "", day: str | None = None) -> None:
+    """Append a finished run to the three files of its day, in the label's folder under it
+    when there is a label. Its day is the session's, `day`, when given (a session past
+    midnight stays in one folder), else the day the run started (its local date).
+
+    A run timed while more than one copy of its engine was up may be wrong (another copy's
+    status can start or end it): its rows go to task_times_flagged.csv and
+    task_phases_flagged.csv instead, out of the summary, and task_times.txt says so.
+    """
+    out_dir = out_dir / (day or f"{run.start_wall:%Y-%m-%d}") / label
     out_dir.mkdir(parents=True, exist_ok=True)
     if run.copies > 1:
         append_row(

@@ -4,8 +4,8 @@ CPU and memory idle and busy, which software ran, and the chair's boards' firmwa
 
     python3 /scripts/monitor.py --out /monitor     # the manifest's monitor node runs this
     watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt
-    python3 scripts/monitor.py summary /home/snorlax/daily/data/monitor/<YYYY-MM-DD>/dry_run_2
-    python3 scripts/monitor.py next-label /home/snorlax/daily/data/monitor
+    python3 scripts/monitor.py summary /home/snorlax/daily/data/monitor/<YYYY-MM-DD>/session_2
+    python3 scripts/monitor.py next-label /home/snorlax/daily/data/monitor [--prefix dry_run_]
 
 It moves nothing and commands nothing: it listens, reads, and asks the boards what they run.
 Four parts, each a ROS parameter of the node, all on by default (a profile's overrides turn one
@@ -25,13 +25,18 @@ off):
 
 Engines are found in the graph (a /<engine>/status String next to a /<engine>/execute_action),
 so a new engine needs no change here; timing and engine_load share one subscription to its
-status.
+status. Two copies of one engine up at once (a sheppy node and a hand-started one) share that
+topic too: its publishers are counted, a task timed meanwhile is flagged (scripts/task_timer.py
+says how), and now.txt marks the copies "shared".
 
-Sessions: every start of the node is a new one, labelled --label or else dry_run_<n>, one
-past the day's highest. <out>/label holds the label and <out>/recording "on" or "off"; the
-node makes both, writable by anyone, and scripts/monitor.sh sets them (start, stop, label)
-and renames sessions. Everything a session records goes in <out>/<YYYY-MM-DD>/<label>/ (the
-day's folder itself when the label file is emptied), and nothing is written while recording
+Sessions: every start of the node is a new one, labelled --label or else session_<n>, one past
+the day's highest; with the dry_run parameter (the profile brought up for official dry runs
+sets it) dry_run_<n>, numbered apart. <out>/label holds the label and, on its second line, the
+day the session began; <out>/recording holds "on" or "off". The node makes both, writable by
+anyone, and scripts/monitor.sh sets them (start, dry-run, stop, label) and renames sessions.
+Everything a session records goes in <out>/<YYYY-MM-DD>/<label>/, the day it began, so a
+session that goes past midnight stays in one folder (with no day in the label file, today's;
+an emptied label file puts it in the day's folder itself). Nothing is written while recording
 is off. Files there, by part:
     timing       task_times.txt, task_times.csv, task_phases.csv
     engine_load  engine_load.csv, idle_alerts.txt
@@ -87,16 +92,36 @@ VERSIONS_TEXT = "versions.txt"
 read_label_text = task_timer.read_label_text
 
 
+def read_session(out_dir: Path) -> tuple[str, str | None]:
+    """The session in <out>/label: its label, as one safe folder name ("" when there is none),
+    and the day it began (its second line; None when there is none)."""
+    try:
+        lines = (out_dir / LABEL_NAME).read_text(errors="replace").splitlines()
+    except OSError:
+        return "", None
+    label = read_label_text(lines[0]) if lines else ""
+    day = lines[1].strip() if len(lines) > 1 else ""
+    return label, day if DAY.match(day) else None
+
+
 def read_label(out_dir: Path) -> str:
     """The session label in <out>/label, as one safe folder name: "" when there is none."""
-    try:
-        return read_label_text((out_dir / LABEL_NAME).read_text(errors="replace"))
-    except OSError:
-        return ""
+    return read_session(out_dir)[0]
 
 
-def next_label(out_dir: Path, day: str) -> str:
-    """The default label of a new session: dry_run_<n>, one past the day's highest recorded.
+def write_session(out_dir: Path, label: str, day: str) -> None:
+    (out_dir / LABEL_NAME).write_text(f"{label}\n{day}\n")
+
+
+def session_folder(out_dir: Path) -> Path:
+    """Where the session records: <out>/<the day it began, else today>/<label>/."""
+    label, day = read_session(out_dir)
+    return out_dir / (day or today()) / label
+
+
+def next_label(out_dir: Path, day: str, prefix: str = DEFAULT_LABEL) -> str:
+    """The label of a new session: <prefix><n>, one past the day's highest recorded
+    (session_<n> by default, dry_run_<n> for an official dry run).
 
     Only a session that recorded something has a folder, so one that recorded nothing does
     not use up its number. With engine_load, versions or firmware on, that is any session that
@@ -104,11 +129,11 @@ def next_label(out_dir: Path, day: str) -> str:
     """
     taken = [
         int(match.group(1))
-        for folder in (out_dir / day).glob(f"{DEFAULT_LABEL}*")
+        for folder in (out_dir / day).glob(f"{prefix}*")
         if folder.is_dir()
-        and (match := re.fullmatch(rf"{DEFAULT_LABEL}(\d+)", folder.name))
+        and (match := re.fullmatch(rf"{re.escape(prefix)}(\d+)", folder.name))
     ]
-    return f"{DEFAULT_LABEL}{max(taken, default=0) + 1}"
+    return f"{prefix}{max(taken, default=0) + 1}"
 
 
 def today() -> str:
@@ -123,11 +148,13 @@ def recording(out_dir: Path) -> bool:
         return True
 
 
-def start_session(out_dir: Path, label: str = "") -> str:
-    """A new session, recording: the label given, or the day's next dry_run_<n>."""
+def start_session(out_dir: Path, label: str = "", dry_run: bool = False) -> str:
+    """A new session, recording, begun today: the label given, or the day's next session_<n>
+    (dry_run_<n> for an official dry run)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    label = read_label_text(label) or next_label(out_dir, today())
-    (out_dir / LABEL_NAME).write_text(f"{label}\n")
+    prefix = DRY_RUN_LABEL if dry_run else DEFAULT_LABEL
+    label = read_label_text(label) or next_label(out_dir, today(), prefix)
+    write_session(out_dir, label, today())
     (out_dir / RECORDING_NAME).write_text("on\n")
     for control in (LABEL_NAME, RECORDING_NAME):
         (out_dir / control).chmod(
@@ -278,7 +305,7 @@ def summary(path: Path, idle_cpu_limit: float = engine_load.IDLE_CPU_LIMIT) -> s
 # --- the node ---------------------------------------------------------------------------------
 
 
-def watch(out_dir: Path, ros_args: list[str]) -> None:
+def watch(out_dir: Path, label: str, ros_args: list[str]) -> None:
     import rclpy
     from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
     from std_msgs.msg import String
@@ -290,6 +317,10 @@ def watch(out_dir: Path, ros_args: list[str]) -> None:
     limit = node.declare_parameter("idle_cpu_limit", engine_load.IDLE_CPU_LIMIT).value
     interval = node.declare_parameter("load_interval_s", engine_load.INTERVAL_S).value
     board_net = node.declare_parameter("board_net", firmware.BOARD_NET).value
+    dry_run = node.declare_parameter("dry_run", False).value
+    # Every start is a new session, recording: a stop and the last session's label do not
+    # outlive it. monitor.sh waits for this line.
+    print(f"monitor: session {start_session(out_dir, label, dry_run)}", flush=True)
     log.info(
         "parts on: "
         + (", ".join(p for p in PARTS if on[p]) or "none")
@@ -315,10 +346,10 @@ def watch(out_dir: Path, ros_args: list[str]) -> None:
         )
 
     def session() -> Path | None:
-        """This session's folder (today's), or None while recording is off."""
+        """This session's folder, or None while recording is off."""
         if not recording(out_dir):
             return None
-        return out_dir / today() / read_label(out_dir)
+        return session_folder(out_dir)
 
     # timing
 
@@ -357,6 +388,8 @@ def watch(out_dir: Path, ros_args: list[str]) -> None:
                 )
             )
 
+    copies_seen: dict[str, int] = {}
+
     def discover() -> None:
         topics = dict(node.get_topic_names_and_types())
         for topic, types in topics.items():
@@ -393,6 +426,17 @@ def watch(out_dir: Path, ros_args: list[str]) -> None:
                         QoSProfile(depth=50, reliability=ReliabilityPolicy.BEST_EFFORT),
                     )
             log.info(f"watching {engine}")
+        for engine in engines:
+            copies = node.count_publishers(f"/{engine}/status")
+            if copies > 1 and copies != copies_seen.get(engine):
+                log.warning(
+                    f"{copies} copies of {engine} are up (its status has {copies}"
+                    " publishers): its task times are flagged until one is stopped"
+                )
+            elif copies <= 1 < copies_seen.get(engine, 1):
+                log.info(f"one copy of {engine} again")
+            copies_seen[engine] = copies
+            timing.set_copies(engine, max(copies, 1))
 
     # the containers, shared by engine_load and versions
 
@@ -545,7 +589,13 @@ def main(argv: list[str]) -> int:
     if argv[:1] == ["next-label"]:
         parser = argparse.ArgumentParser(prog="monitor.py next-label")
         parser.add_argument("out", type=Path, help="the folder of days")
-        print(next_label(parser.parse_args(argv[1:]).out, today()))
+        parser.add_argument(
+            "--prefix",
+            default=DEFAULT_LABEL,
+            help=f"the label before the number (default {DEFAULT_LABEL})",
+        )
+        args = parser.parse_args(argv[1:])
+        print(next_label(args.out, today(), args.prefix))
         return 0
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -554,12 +604,12 @@ def main(argv: list[str]) -> int:
     parser.add_argument(
         "--label",
         default="",
-        help=f"this session's label (default: the next {DEFAULT_LABEL}<n>)",
+        help=f"this session's label (default: the next {DEFAULT_LABEL}<n>, or"
+        f" {DRY_RUN_LABEL}<n> with the dry_run parameter)",
     )
     args, ros_args = parser.parse_known_args(argv)
-    label = start_session(args.out, args.label)
-    print(f"monitor: session {label}", flush=True)
-    watch(args.out, ros_args)
+    args.out.mkdir(parents=True, exist_ok=True)
+    watch(args.out, args.label, ros_args)
     return 0
 
 

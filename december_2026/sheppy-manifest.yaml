@@ -816,11 +816,15 @@ nodes:
     # Live, on the host: the boards' firmware, and each engine's state, its task and for how long,
     # its CPU and memory:
     #   watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt
-    # A folder per session, /home/snorlax/daily/data/monitor/<YYYY-MM-DD>/<label>/: every start of
-    # this node is a new one, recording, named dry_run_1, dry_run_2, ... (the next number that day).
-    # scripts/monitor.sh starts a new session, labels and renames sessions, stops the recording,
-    # summarises, and runs this same container when no profile has:
-    #   scripts/monitor.sh start dry_run_2      (then: stop | label | rename | status | summary)
+    # A folder per session, /home/snorlax/daily/data/monitor/<YYYY-MM-DD>/<label>/ (the day it
+    # began: a session past midnight stays in one folder). Every start of this node is a new one,
+    # recording, named session_1, session_2, ... (the next number that day), or with dry_run
+    # true an official dry run, dry_run_1, dry_run_2, ... scripts/monitor.sh starts a session or
+    # a dry run, labels and renames sessions, stops the recording, summarises, and runs this same
+    # container when no profile has:
+    #   scripts/monitor.sh dry-run      (then: start | stop | label | rename | status | summary)
+    # Two copies of one engine up (a sheppy node and a hand-started one) share its status topic:
+    # a task timed meanwhile may be wrong, so it is flagged and kept out of the summary.
     # Task times from a bag the recorder node made (either alternative keeps the topics):
     #   python3 scripts/task_timer.py bag /home/snorlax/rammp_bags/force/<start>
     alternatives:
@@ -865,16 +869,6 @@ nodes:
           idle_cpu_limit: 10.0
           # How often each engine container's CPU and memory is sampled, and now.txt rewritten (s).
           load_interval_s: 5.0
-        publishes: []
-        subscribes: []
-      # The same, its sessions official dry runs: dry_run_1, dry_run_2, ... (the next number that
-      # day). The profile brought up for dry runs selects it, so a dry run is never filed as a
-      # session; the host script's `start` and `dry-run` still switch either way.
-      - id: task_timer_dry_run
-        kind: docker
-        container:
-          <<: *task_timer_container
-          command: ["python3", "-u", "/task_timer.py", "--out", "/task_times", "--dry-run"]
         publishes: []
         subscribes: []
       # No mock: nothing in the graph consumes it.

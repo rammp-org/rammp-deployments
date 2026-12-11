@@ -27,7 +27,8 @@
 # control panel shows no collision overlay here (gen_1_5_full's nightly does).
 #
 # Everything else matches gen_1_5_full.yaml but monitor (here only: it times each task the demo
-# runs, watches each engine's load and records what ran); keep the two in step.
+# runs, watches each engine's load and records what ran) and foxglove (gen_1_5_full only: no
+# Foxglove bridge at the demo); keep the two in step.
 #
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui

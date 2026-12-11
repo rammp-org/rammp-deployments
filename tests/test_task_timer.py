@@ -2,7 +2,8 @@
 
     uv run --with pytest==8.3.4 --with pyyaml==6.0.2 pytest tests/test_task_timer.py -q
 
-No ROS: task_timer.py imports ROS only in time_bag(). The node's wiring: tests/test_monitor.py.
+No ROS: task_timer.py imports ROS only in time_bag(). Sessions and the node's wiring:
+tests/test_monitor.py.
 """
 
 from __future__ import annotations
@@ -445,6 +446,18 @@ def test_a_label_is_a_folder_under_the_day_and_summaries_nest(tmp_path):
         return timer.summary(path).splitlines()[1].split()[3]
 
     assert (runs(day / "dry_run_2"), runs(day), runs(tmp_path)) == ("2", "3", "3")
+
+
+def test_a_run_goes_in_its_sessions_day_when_given(tmp_path):
+    after_midnight = fed()
+    after_midnight.start_wall = WALL.replace(day=9, hour=0, minute=30)
+    timer.write_run(tmp_path, after_midnight, "dry_run_2", "2026-12-08")
+    assert (tmp_path / "2026-12-08" / "dry_run_2" / timer.CSV_NAME).exists()
+    assert not (tmp_path / "2026-12-09").exists()
+    timer.write_run(
+        tmp_path, after_midnight, "dry_run_2", None
+    )  # no day: the run's own
+    assert (tmp_path / "2026-12-09" / "dry_run_2" / timer.CSV_NAME).exists()
 
 
 def test_a_label_is_always_one_safe_folder_name():

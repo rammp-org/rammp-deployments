@@ -431,7 +431,9 @@ def summary(path: Path, limit: float = IDLE_CPU_LIMIT) -> str:
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(prog="engine_load.py")
     sub = parser.add_subparsers(dest="command", required=True)
-    summarise = sub.add_parser("summary", help="idle and busy CPU and memory per engine")
+    summarise = sub.add_parser(
+        "summary", help="idle and busy CPU and memory per engine"
+    )
     summarise.add_argument(
         "path", type=Path, help="a session's folder, a day's, or the folder of days"
     )

@@ -64,7 +64,9 @@ def test_query_keeps_what_is_flashed_and_drops_live_state(fake_boards):
 def test_query_keeps_a_reply_that_is_not_json(fake_boards):
     port, answers = fake_boards
     answers[b"MIB?"] = [b"hello"]
-    assert fw.query_boards("127.0.0.1", port, wait_s=0.3) == {"127.0.0.1": {"raw": "hello"}}
+    assert fw.query_boards("127.0.0.1", port, wait_s=0.3) == {
+        "127.0.0.1": {"raw": "hello"}
+    }
 
 
 def test_firmware_waits_for_a_board_then_settles(monkeypatch):
@@ -78,7 +80,9 @@ def test_firmware_waits_for_a_board_then_settles(monkeypatch):
             {"192.168.4.1": {"version": "old"}},  # t=20: the MIB is up
             {"192.168.4.1": {"version": "new"}, "192.168.4.10": {"version": "p"}},
             {},  # t=40: a board missing from one round stays in
-            {"192.168.4.2": {"version": "h"}},  # t=50: 30 s after the first answer, the last
+            {
+                "192.168.4.2": {"version": "h"}
+            },  # t=50: 30 s after the first answer, the last
         ]
     )
 
@@ -98,7 +102,9 @@ def test_firmware_waits_for_a_board_then_settles(monkeypatch):
         "192.168.4.10": {"version": "p"},
         "192.168.4.2": {"version": "h"},
     }
-    assert messages[0] == "asking the boards their firmware failed: Network is unreachable"
+    assert (
+        messages[0] == "asking the boards their firmware failed: Network is unreachable"
+    )
     # Address order, not text order: .4.2 before .4.10.
     assert messages[-1] == "firmware: 192.168.4.1 new, 192.168.4.2 h, 192.168.4.10 p"
 
@@ -141,11 +147,15 @@ def test_each_session_folder_gets_the_firmware_once_and_again_when_it_changes(tm
     boards["192.168.4.2"] = {"product": "PACE RACER", "axis_name": "drive_right"}
     firmware.run()  # a slower board answered
     assert firmware.write(tmp_path / "dry_run_2")
-    assert len(json.loads((tmp_path / "dry_run_2" / fw.NAME).read_text())["boards"]) == 3
+    assert (
+        len(json.loads((tmp_path / "dry_run_2" / fw.NAME).read_text())["boards"]) == 3
+    )
 
 
 def test_no_firmware_is_written_before_a_board_answers(tmp_path):
-    firmware = fw.Firmware(query=lambda: {}, log=lambda _: None)  # never run: nothing yet
+    firmware = fw.Firmware(
+        query=lambda: {}, log=lambda _: None
+    )  # never run: nothing yet
     assert firmware.record() is None
     assert not firmware.write(tmp_path / "s")
     assert not (tmp_path / "s").exists()
@@ -153,11 +163,15 @@ def test_no_firmware_is_written_before_a_board_answers(tmp_path):
 
 def test_asking_again_forgets_the_last_round():
     rounds = iter([{"192.168.4.1": MIB, "192.168.4.4": {"product": "RAMMP HMI"}}])
-    firmware = fw.Firmware(query=lambda: next(rounds, {}), settle_s=0, log=lambda _: None)
+    firmware = fw.Firmware(
+        query=lambda: next(rounds, {}), settle_s=0, log=lambda _: None
+    )
     firmware.start()
     firmware.thread.join()
     assert set(firmware.boards()) == {"192.168.4.1", "192.168.4.4"}
     rounds = iter([{"192.168.4.1": {**MIB, "version": "c0ffee1"}}])
     firmware.ask_again()
     firmware.thread.join()
-    assert firmware.boards() == {"192.168.4.1": {**MIB, "version": "c0ffee1"}}  # the HMI is gone
+    assert firmware.boards() == {
+        "192.168.4.1": {**MIB, "version": "c0ffee1"}
+    }  # the HMI is gone

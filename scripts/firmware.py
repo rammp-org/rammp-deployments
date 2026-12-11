@@ -203,7 +203,9 @@ class Firmware:
             return False
         path = folder / NAME
         try:
-            if _flashed(json.loads(path.read_text())["boards"]) == _flashed(record["boards"]):
+            if _flashed(json.loads(path.read_text())["boards"]) == _flashed(
+                record["boards"]
+            ):
                 return False
         except (OSError, ValueError, KeyError, TypeError):
             pass

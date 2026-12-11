@@ -10,7 +10,7 @@
 # cameras, static_tf and perception on the images the manifest already
 # pins.
 # The engines are pinned by digest (the manifest's <engine>_pinned alternatives): the kitchen engines
-# to their CI builds (most of engines dev c741d0e2, 2026-12-11), feeding 0.8.79 and drinking 0.2.52.
+# to their CI builds (engines dev c741d0e2 and 5bf67909, #254's labels, 2026-12-11), feeding 0.8.79 and drinking 0.2.52.
 # Not pinned yet: microwave and microwave_place (:dev).
 # The UI runs whichever build scripts/install_ui.sh last installed, as in
 # gen_1_5_full.
@@ -67,7 +67,7 @@ selections:
   ui_bridge: ui_bridge_pinned
   orchestrator: orchestrator_pinned
   # Pinned by digest: the fridge hook, box opening (engines 5c3c4129), sam3 above (its sha-5f12d6a build), and
-  # grab_container, place_container, place_mug, button_press, microwave_grab, go_home (engines dev c741d0e2),
+  # grab_container, place_container, place_mug, button_press, microwave_grab, go_home (engines dev c741d0e2; 5bf67909 for those #254's labels changed),
   # feeding (0.8.79) and drinking (0.2.52). microwave and microwave_place use development images.
   box_opening: box_opening_pinned
   # The tupperware grab (engines #140's hybrid route; its settings under overrides).

@@ -874,7 +874,7 @@ nodes:
         # node rather than the /** wildcard. arbitration_mode is READ-ONLY at
         # launch, so a params file at startup is the only way it can be set.
         ros_node_name: kinova_gen3_node
-        container:
+        container: &kinova_driver_container
           image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
@@ -926,7 +926,7 @@ nodes:
             - --ros-args
             - --params-file
             - /config/robot/arm_presets.yaml
-        params:
+        params: &kinova_driver_params
           arbitration_mode: disabled
           estop_clear_max_age_s: 1.0
           expect_gripper: true
@@ -936,14 +936,14 @@ nodes:
           # open/close_contact_thresholds). The driver refuses a request with a value over this,
           # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
           contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
-        publishes:
+        publishes: &kinova_driver_publishes
           - /joint_states
           - /ee_state
           - /control_status
           - /stream_status
           - /gripper_state
           - /diagnostics
-        subscribes:
+        subscribes: &kinova_driver_subscribes
           - /arm/robot_description
           - /estop
           - /reset
@@ -953,6 +953,18 @@ nodes:
           - /setpoint/pose
           - /setpoint/twist
           - /setpoint/gripper
+      # kinova_gen3_driver with kinova-gen3-ros2:2.3.2 (built 2026-12-10) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-arm runs (12-11). Everything
+      # else is kinova_gen3_driver's (anchors); the other profiles keep the tag.
+      - id: kinova_gen3_driver_pinned
+        kind: docker
+        ros_node_name: kinova_gen3_node
+        container:
+          <<: *kinova_driver_container
+          image: ghcr.io/rammp-org/kinova-gen3-ros2@sha256:b87404e99d34b1f77b6190de5a5fb1fa0d54ebd1370065c174ede30c5544ffb6
+        params: *kinova_driver_params
+        publishes: *kinova_driver_publishes
+        subscribes: *kinova_driver_subscribes
       # The nightly: as above, except the image and the pull.
       - id: kinova_gen3_driver_nightly
         kind: docker
@@ -1115,7 +1127,7 @@ nodes:
       - id: kinova_gen3_panel
         kind: docker
         ros_node_name: arm_panel
-        container:
+        container: &kinova_panel_container
           <<: *arm_panel_container
           image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           volumes:
@@ -1123,6 +1135,17 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
+        publishes: *arm_panel_publishes
+        subscribes: *arm_panel_subscribes
+      # kinova_gen3_panel with kinova-gen3-ros2:2.3.2, the arm's image pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-arm_control_panel runs
+      # (12-11). Everything else is kinova_gen3_panel's (anchors); the other profiles keep the tag.
+      - id: kinova_gen3_panel_pinned
+        kind: docker
+        ros_node_name: arm_panel
+        container:
+          <<: *kinova_panel_container
+          image: ghcr.io/rammp-org/kinova-gen3-ros2@sha256:b87404e99d34b1f77b6190de5a5fb1fa0d54ebd1370065c174ede30c5544ffb6
         publishes: *arm_panel_publishes
         subscribes: *arm_panel_subscribes
 
@@ -1148,7 +1171,7 @@ nodes:
       # mount transform stitches the trees.
       - id: kinova_gen3_description
         kind: docker
-        container:
+        container: &kinova_description_container
           image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
@@ -1172,12 +1195,22 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/robots/current:/config/robot:ro
           command: ros2 launch kinova_gen3_description description.launch.py mount_file:=/config/robot/mount.yaml
-        publishes:
+        publishes: &kinova_description_publishes
           - /arm/robot_description
           - /tf
           - /tf_static
-        subscribes:
+        subscribes: &kinova_description_subscribes
           - /joint_states
+      # kinova_gen3_description with kinova-gen3-ros2:2.3.2, the arm's image pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-arm_state_publisher runs
+      # (12-11). Everything else is kinova_gen3_description's (anchors); the other profiles keep the tag.
+      - id: kinova_gen3_description_pinned
+        kind: docker
+        container:
+          <<: *kinova_description_container
+          image: ghcr.io/rammp-org/kinova-gen3-ros2@sha256:b87404e99d34b1f77b6190de5a5fb1fa0d54ebd1370065c174ede30c5544ffb6
+        publishes: *kinova_description_publishes
+        subscribes: *kinova_description_subscribes
       # The nightly: as above, except the image and the pull.
       - id: kinova_gen3_description_nightly
         kind: docker
@@ -1222,7 +1255,7 @@ nodes:
       # stays here is what a calibration measures.
       - id: static_tf_docker
         kind: docker
-        container:
+        container: &static_tf_container
           image: ghcr.io/rammp-org/rammp-tools/static_tf:0.3.3
           network_mode: host
           ipc: host
@@ -1238,8 +1271,17 @@ nodes:
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/robots/current:/config/robot:ro
-        publishes:
+        publishes: &static_tf_publishes
           - /tf_static
+      # static_tf_docker with static_tf:0.3.3 (built 2026-12-05) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-static_tf runs (12-11).
+      # Everything else is static_tf_docker's (anchors); the other profiles keep the tag.
+      - id: static_tf_docker_pinned
+        kind: docker
+        container:
+          <<: *static_tf_container
+          image: ghcr.io/rammp-org/rammp-tools/static_tf@sha256:949a64af754bc2e6602f302c78a5df60d20306ca53a689973b4ec54382804f00
+        publishes: *static_tf_publishes
       # Wiring-only: rammp-base is arm64-only, so a workstation profile selects this.
       - id: static_tf_mock
         kind: process
@@ -1269,7 +1311,7 @@ nodes:
       - id: curobo_planner
         kind: docker
         ros_node_name: rammp_curobo
-        container:
+        container: &curobo_planner_container
           # 2.2.0: plans PlanToPose.preferred_joints and PlanToJoints.hold, which
           # kinova-gen3-ros2 2.2.0 and later send, and takes an optional seed_traj
           # (2.2.0; empty plans as 2.1.0 did). Its Cyclone config is 2.0.2's (the fleet's,
@@ -1295,7 +1337,7 @@ nodes:
             - ./config/robots/current:/config/robot:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
-        params:
+        params: &curobo_planner_params
           # Every robot carries curobo/ (its planner.yaml, robot.yaml,
           # world.yaml); nothing is read from the image. `world` must stay "":
           # a non-empty one replaces the world the config names.
@@ -1305,8 +1347,20 @@ nodes:
         # /rammp_curobo/plan_to_joints ACTIONS, which the schema has no way to
         # declare. The one topic is the arm's model, read once at startup.
         publishes: []
-        subscribes:
+        subscribes: &curobo_planner_subscribes
           - /arm/robot_description
+      # curobo_planner with rammp-curobo:2.2.0 (built 2026-12-10) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-planner runs (12-11).
+      # Everything else is curobo_planner's (anchors); the other profiles keep the tag.
+      - id: curobo_planner_pinned
+        kind: docker
+        ros_node_name: rammp_curobo
+        container:
+          <<: *curobo_planner_container
+          image: ghcr.io/rammp-org/rammp-curobo@sha256:4de2cc56c2bcfb7a05b722131db22b744cc45c1592dec1f8f1c60834fc8db140
+        params: *curobo_planner_params
+        publishes: []
+        subscribes: *curobo_planner_subscribes
       # The nightly: as above, except the image and the pull.
       - id: curobo_planner_nightly
         kind: docker

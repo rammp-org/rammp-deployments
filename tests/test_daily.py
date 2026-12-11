@@ -319,6 +319,14 @@ DEV_IMAGES = {
 # build): node -> (the demo's pinned alternative, the local profile's tagged one). Its dev profile is DEV_IMAGES'.
 DEMO_PINS = {
     "sam3": ("sam3_pinned", "sam3_docker"),
+    "arm": ("kinova_gen3_driver_pinned", "kinova_gen3_driver"),
+    "arm_control_panel": ("kinova_gen3_panel_pinned", "kinova_gen3_panel"),
+    "arm_state_publisher": (
+        "kinova_gen3_description_pinned",
+        "kinova_gen3_description",
+    ),
+    "static_tf": ("static_tf_docker_pinned", "static_tf_docker"),
+    "planner": ("curobo_planner_pinned", "curobo_planner"),
     "scene_camera": ("oak_d_pro_w_pinned", "oak_d_pro_w_docker"),
     "wrist_camera": ("oak_d_pro_puck_pinned", "oak_d_pro_puck_docker"),
     **{

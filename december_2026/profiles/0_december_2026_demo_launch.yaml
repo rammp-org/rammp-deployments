@@ -52,10 +52,10 @@ selections:
   # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
   wrist_camera: oak_d_pro_puck_pinned
   # One release for all three; see the manifest's `arm` node.
-  arm: kinova_gen3_driver
-  arm_state_publisher: kinova_gen3_description
-  planner: curobo_planner
-  static_tf: static_tf_docker
+  arm: kinova_gen3_driver_pinned
+  arm_state_publisher: kinova_gen3_description_pinned
+  planner: curobo_planner_pinned
+  static_tf: static_tf_docker_pinned
   # odom3d tracks rfdetr_tracking's detections; the two run together.
   scene_segmenter: rfdetr_tracking
   object_tracker: odom3d
@@ -89,7 +89,7 @@ selections:
   # (allow_execute false), unlike the others.
   fridge_peering_mode: fridge_peering_mode_local
   # The arm control panel's web page, on :8090.
-  arm_control_panel: kinova_gen3_panel
+  arm_control_panel: kinova_gen3_panel_pinned
   # How long each task and each of its phases took: a folder per day,
   # /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/task_times.txt
   # (the manifest's task_timer node says what else it writes and how to summarise it).

@@ -2710,8 +2710,10 @@ nodes:
         kind: docker
         ros_node_name: fridge
         container: &fridge_hook_container
-          # Gen 1.5 hook build with the grip check that skips a dropped gripper reading (engines 8b4a8a71, #144).
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:75afa5a94c8cefadee107ec2041f4d4df3149e06391a71179d5e4f7e327b95e6
+          # Gen 1.5 hook build with the line-up guide placed by its first handle look (engines fd794911, #220), its
+          # floor-box view (#215), and a finished close clearing the door's record (#226); the wrist line-up
+          # #176/#180 and the grip check #144 before them.
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:3fcefc55c04d8a22061d4a21065aa67e00c13383e08003a538a33fd1b7aac00d
           network_mode: host
           ipc: host
           runtime: nvidia
@@ -2738,10 +2740,11 @@ nodes:
         params: &fridge_hook_params
           use_orchestrator: true
           # An open from the UI first waits at the start pose while the person lines the chair up with the fridge,
-          # guided on the UI by the wrist camera, until they press Open the door (engines #176, line_up.py).
-          # Off here; images before engines 7814dd8 don't declare it and ignore it.
-          ui_line_up: false
-          ui_line_up_style: ghost_top
+          # guided on the UI by the wrist camera, until they press Open the door (engines #176, line_up.py), drawn
+          # as a box on the floor on the scene camera with a top-down map (floor_box, engines #215). On by default:
+          # the demo runs with it. Images before engines 7814dd8 don't declare it and ignore it.
+          ui_line_up: true
+          ui_line_up_style: floor_box
           mock: false
           open_profile: hook
           open_hook_fallback: false
@@ -3711,6 +3714,17 @@ nodes:
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
           data_dir: /microwave_data
+          # The line-up guides, on by default (the demo runs with them):
+          # - an open from the UI first has the person line the chair up with the microwave, a box on the floor
+          #   on the scene camera with a top-down map, placed from the wrist camera's looks at the view pose, until
+          #   they press Open the door (engines #173; floor_box_wrist, or floor_box_scene from odom3d's microwave
+          #   before the arm moves, or wrist_guide);
+          # - a close from the UI first has them drive back into the box where the chair stood when the open took
+          #   the handle (the close plans from that open's door file), until they press Close the door (engines
+          #   #217). Without that pose (an open from an older image) the close runs as before.
+          ui_line_up: true
+          ui_line_up_mode: floor_box_wrist
+          ui_close_line_up: true
           # Wrist camera; depth must be aligned to colour. camera_frame "" = the colour image's frame_id.
           # depth/image_rect_raw is every wrist camera's, and aligned to colour on the D405 and the OAK; the
           # D435i's is not -- with it, override this to /wrist_camera/aligned_depth_to_color/image_raw.
@@ -4188,6 +4202,14 @@ nodes:
             - /home/snorlax/daily/data/microwave:/microwave_data:ro
             - /home/snorlax/daily/data/microwave_grab:/config/microwave_grab
         params: &microwave_grab_params
+          # Pick up from microwave (engines #221), a touchscreen button on a microwave tap: the driver lines the
+          # open hand up with the tupperware's brim on the wrist camera, then Grab closes and lifts and Stow carries
+          # it home. Before the reach, with the chair too close, a floor box on the scene camera until it has backed
+          # up (manual_pick_clear_m: the microwave's opening this far in front of the pick pose's tool); Stow waits
+          # until the held tupperware is out (manual_pick_stow_clear_m, not measured on the robot yet).
+          manual_pick_back_up: true
+          manual_pick_clear_m: 0.12
+          manual_pick_stow_clear_m: 0.30
           dock_check: true
           dock_line_up_s: 0.0
           dock_back_up_m: 0.17

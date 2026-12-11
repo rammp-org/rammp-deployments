@@ -177,6 +177,9 @@ def test_eating_engines_latest_follows_main(name):
         if k not in ("image", "pull_policy")
     }
     assert rest == {k: v for k, v in pinned["container"].items() if k != "image"}
+    if name == "feeding":
+        assert pinned["container"]["runtime"] == "nvidia"
+        assert latest["container"]["runtime"] == "nvidia"
 
 
 @pytest.mark.parametrize("name", EATING)
@@ -405,6 +408,18 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
     assert rest(_profile(DEMO)) == rest(_profile(DEMO_DEV))
 
 
+# Parameters a local build may set ahead of the dev image: the hook open's speed-ups (engines #162).
+LOCAL_ONLY_PARAMS = {
+    "fridge": {
+        "open_hook_lags_deg",
+        "open_swing_checks",
+        "open_jaws_on_approach",
+        "open_hook_home_ahead",
+        "open_hook_approach_plan_s",
+    },
+}
+
+
 def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
     demo, dev, local = _profile(DEMO), _profile(DEMO_DEV), _profile(LOCAL)
     # DEMO_PINS: the local profile keeps the tagged build there, the dev profile its development image.
@@ -427,7 +442,10 @@ def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
             "image": None,
             "pull_policy": None,
         }
-        assert local_alt.get("params") == dev_alt.get("params")
+        ahead = LOCAL_ONLY_PARAMS.get(name, set())
+        assert {
+            k: v for k, v in (local_alt.get("params") or {}).items() if k not in ahead
+        } == {k: v for k, v in (dev_alt.get("params") or {}).items() if k not in ahead}
     # Every kitchen engine the dev profile runs on :dev, and feeding and drinking, are on local builds here.
     assert swapped == {
         n

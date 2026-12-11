@@ -70,6 +70,9 @@ selections:
   microwave_grab: microwave_grab_dev
   button_press: button_press_dev
   place_container: place_container_dev
+  # A held drink, put down where the user taps; its own button on the table. Its map is copied to the robot by hand
+  # (the manifest's node); without it the button is unavailable.
+  place_mug: place_mug_dev
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
   go_home: go_home_dev
   # The hook fridge (experimental): the one that has opened this chair's fridge.
@@ -132,3 +135,6 @@ overrides:
     # #260) refused every place_here on this chair, the spot out of reach straight
     # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
     carry_targets: level
+    # The tupperware goes where the user taps on gen_1_5's preplanned counter map (snorlax:
+    # /home/snorlax/daily/data/place_container/maps/, copied there by hand; without it every tap is refused).
+    place_map: counter_gen15_routes

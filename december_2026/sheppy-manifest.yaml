@@ -751,10 +751,10 @@ nodes:
       # fragment uses `compose:` against the module's own deploy/compose.yaml,
       # which builds images locally; inline here, per this file's convention.
       #
-      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.3.0 with
-      # RAMMP-CuRobo 2.1.0, no suffix; 2.2.0 sends PlanToPose.preferred_joints
-      # and PlanToJoints.hold, which only cuRobo 2.1.0 plans, so move them
-      # together) and `_nightly` (kinova-arm nightly
+      # TWO CHANNELS OF ONE GENERATION. The release (kinova-gen3-ros2 2.3.2 with
+      # RAMMP-CuRobo 2.2.0, no suffix; 2.2.0 and later send PlanToPose.preferred_joints
+      # and PlanToJoints.hold, which only cuRobo 2.1.0 and later plan, and 2.3.2
+      # builds 2.2.0's interfaces, so move them together) and `_nightly` (kinova-arm nightly
       # channel, rammp-org/rammp-nightly) both read the arm's model from
       # /arm/robot_description, rendered from the active robot's mount.yaml,
       # and take Cartesian goals in arm_mount, so a tilted mount (flatbot,
@@ -776,7 +776,7 @@ nodes:
         # launch, so a params file at startup is the only way it can be set.
         ros_node_name: kinova_gen3_node
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
           # SYS_NICE permits sched_setscheduler; the ulimits are what let it
@@ -832,11 +832,11 @@ nodes:
           estop_clear_max_age_s: 1.0
           expect_gripper: true
           # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
-          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joint 6 at 8 for the microwave
-          # close's push (its close_contact_thresholds). The driver refuses a request with a
-          # value over this, and the task then runs on the default profile. Read-only: takes
-          # effect on an arm restart.
-          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 7.0, 8.0, 7.0]
+          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joints 5-7 at 9 (the small actuators'
+          # torque limit) for the fridge open's hook pull and the microwave close's push (their
+          # open/close_contact_thresholds). The driver refuses a request with a value over this,
+          # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
+          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
         publishes:
           - /joint_states
           - /ee_state
@@ -894,11 +894,11 @@ nodes:
           estop_clear_max_age_s: 1.0
           expect_gripper: true
           # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
-          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joint 6 at 8 for the microwave
-          # close's push (its close_contact_thresholds). The driver refuses a request with a
-          # value over this, and the task then runs on the default profile. Read-only: takes
-          # effect on an arm restart.
-          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 7.0, 8.0, 7.0]
+          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joints 5-7 at 9 (the small actuators'
+          # torque limit) for the fridge open's hook pull and the microwave close's push (their
+          # open/close_contact_thresholds). The driver refuses a request with a value over this,
+          # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
+          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
           # enforce | observe | off (the driver's default is enforce). observe logs a contact and
           # never stops the arm: the microwave door pull trips the default thresholds, and the
           # demos run every kitchen task on this arm. Read-only, so it changes only with a
@@ -1011,14 +1011,14 @@ nodes:
       # profile that pins its versions (0_december_2026_demo_launch). The image
       # is built FROM rammp-base, so it takes the image's Cyclone config plus
       # the robot's interface, like the release driver. The release planner
-      # (curobo_planner, 2.1.0) does not publish /rammp_curobo/collision_model,
+      # (curobo_planner, 2.2.0) does not publish /rammp_curobo/collision_model,
       # so next to it the panel draws no collision overlay.
       - id: kinova_gen3_panel
         kind: docker
         ros_node_name: arm_panel
         container:
           <<: *arm_panel_container
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
           environment:
@@ -1050,7 +1050,7 @@ nodes:
       - id: kinova_gen3_description
         kind: docker
         container:
-          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.1
+          image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
           # No RMW_IMPLEMENTATION here: the image is built FROM rammp-base.
@@ -1171,10 +1171,11 @@ nodes:
         kind: docker
         ros_node_name: rammp_curobo
         container:
-          # 2.1.0: plans PlanToPose.preferred_joints and PlanToJoints.hold, which
-          # kinova-gen3-ros2 2.2.0 sends. Its Cyclone config is 2.0.2's (the fleet's,
+          # 2.2.0: plans PlanToPose.preferred_joints and PlanToJoints.hold, which
+          # kinova-gen3-ros2 2.2.0 and later send, and takes an optional seed_traj
+          # (2.2.0; empty plans as 2.1.0 did). Its Cyclone config is 2.0.2's (the fleet's,
           # with no interface of its own), so the robot's file layers onto it.
-          image: ghcr.io/rammp-org/rammp-curobo:2.1.0
+          image: ghcr.io/rammp-org/rammp-curobo:2.2.0
           runtime: nvidia              # JetPack exposes the GPU this way, NOT --gpus
           network_mode: host
           ipc: host
@@ -2746,10 +2747,12 @@ nodes:
           open_profile: hook
           open_hook_fallback: false
           open_speed: 0.5
-          # The arm driver's contact thresholds (N.m, joints 1..7) while an executed open holds the door: the
-          # driver's loose profile. On the engine's [16, 16, 12, 12, 7, 7, 4], joint 3 stopped an open at
-          # 12.09 as the jaws closed on the bar (12-08). The driver's default comes back afterwards.
-          open_contact_thresholds: [24.0, 24.0, 18.0, 18.0, 6.0, 6.0, 6.0]
+          # The arm driver's contact thresholds (N.m, joints 1..7) while an executed open holds the door, at the
+          # driver's ceiling. On the engine's [16, 16, 12, 12, 7, 7, 4], joint 3 stopped an open at 12.09 as the
+          # jaws closed on the bar (12-08); on the loose profile's 6, joint 6 stopped the swing at its end (94 deg)
+          # and the latched stop refused the release, the hand left on the handle (12-10 22:28). The driver's
+          # default comes back afterwards.
+          open_contact_thresholds: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
           open_grasp_offset_m: 0.1
           open_base_moves: false
           # An open with no goal options requests execution. allow_execute still gates it.
@@ -3503,6 +3506,13 @@ nodes:
           # false: every goal is a dry run (grab: detect and plan; park: report), whatever it asks.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
+          # The table line-up guide before the grab (engines #237, shared/table_line_up), on by default: a run from the
+          # UI first has the person drive the chair into a box on the floor, on the scene camera with a map from above
+          # (as the microwave's and the fridge's), until the container sits where the grab has worked, then they press
+          # Grab (or Grab anyway). Measured from odom3d's table and container and the scene camera's depth, fixed in
+          # odom. Images before #237 don't declare these and ignore them.
+          ui_line_up: true
+          ui_line_up_style: floor_box
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -4551,6 +4561,13 @@ nodes:
           # The arm moves only with this true AND `execute` in the goal; otherwise every goal is a dry run.
           # Defaults to true (armed): bring it up only with someone on the e-stop.
           allow_execute: true
+          # The table line-up guide before the place (engines #237, shared/table_line_up), on by default: a run from the
+          # UI first has the person drive the chair into a box on the floor, on the scene camera with a map from above
+          # (as the microwave's and the fridge's), until the chosen spot sits where the place has worked, then they press
+          # Place (or Place anyway). Measured from odom3d's table and the chosen spot and the scene camera's depth, fixed in
+          # odom. Images before #237 don't declare these and ignore them.
+          ui_line_up: true
+          ui_line_up_style: floor_box
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it (profiles/daily.yaml sets false until it runs).
           use_orchestrator: true
@@ -4660,6 +4677,21 @@ nodes:
           detections_topic: /perception/object_detections_raw
           # Wait this long (s) for the scene camera's depth, camera_info and tf.
           scene_wait_s: 3.0
+          # place_here's picker from a preplanned map (engines #174): the counter where the place plans from the grab's
+          # end pose, bright on the scene camera's live picture; nothing is planned while the user picks. A map
+          # directory's name in <state_dir>/maps/, made by the engine's tools/preplan.py for one robot and counter
+          # height: the robot must have it, place_here refuses without it. "" = the picture picker. Objects on the
+          # table are not checked: the user picks the spot.
+          place_map: ""
+          # At Place here the spot's stored plan runs as it is with every joint within place_map_plan_tol_deg (deg) of the
+          # map's start; within place_map_lineup_deg a checked joint move there goes first; further, it is planned live.
+          place_map_plan_tol_deg: 0.1
+          place_map_lineup_deg: 3.0
+          # The picker's live picture (frames a second); the table is measured once, from this many frames together; one
+          # more tilted than this (deg) can't be picked on.
+          place_map_hz: 3.0
+          place_map_frames: 5
+          place_map_max_tilt_deg: 5.0
           # The offered spots: this far apart (m); the table must reach this far past the container's footprint (m);
           # nothing on the table closer to the footprint than this (m).
           spot_step: 0.09
@@ -4739,6 +4771,8 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections_raw
+          # the table line-up (ui_line_up, engines #237): odom3d's tracked table, during that action only
+          - /perception/object_detections
       # place_container_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
       - id: place_container_local
@@ -4776,6 +4810,84 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
+
+  - name: place_mug
+    description: Place mug -- put the held drink down on the table where the user taps (rammp-kitchen-capability-engines)
+    select: single
+    alternatives:
+      # Transcribed from rammp-kitchen-capability-engines' capabilities/place_container/rammp-alternative.place_mug.yaml
+      # (and .place_mug.mock.yaml) at engines dev 0b6b7ae (#174), diverging as the fridge node above says. A second
+      # engine from place_container's image: its parameters are place_container's, but the ones below.
+      #
+      # Needs what place_container needs, and its map: /home/snorlax/daily/data/place_mug/maps/drink_0deg (160-220 MB,
+      # made by the engine's tools/preplan_mug.py for one robot and counter height; copied to the robot by hand).
+      # Without it the button is there but unavailable, saying so.
+      #
+      # Run ONE place_mug node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Objects on the table are not
+      # checked: the user picks the spot.
+      #
+      # On gen_1_5, 2026-12-10: it placed once, and once stopped in the carry holding the drink (PATH_TOLERANCE_VIOLATED),
+      # not yet explained.
+      - id: place_mug_dev
+        kind: docker
+        ros_node_name: place_mug
+        container: &place_mug_container
+          <<: *place_container_container
+          command: ["/module_ws/install/place_container/lib/place_container/place_mug_node"]
+          # state_dir: the map, the start position and the descent recordings, kept across restarts.
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+            - /home/snorlax/daily/data/place_mug:/config/place_mug
+        params: &place_mug_params
+          <<: *place_container_params
+          state_dir: /config/place_mug
+          # The preplanned map: a directory in state_dir/maps/.
+          mug_map: drink_0deg
+          # The drink's radius (m): the picker's outline, which stays spot_edge_margin from the table's edge.
+          mug_radius_m: 0.045
+          # A tap where the arm can't place goes to the nearest clear spot where it can, at most this far (m); 0 =
+          # refuse it. A spot that won't plan does too, one looked for at most this long (s).
+          mug_nearest_m: 0.30
+          mug_nearest_s: 30.0
+          # The slow lowering starts this far (m) above where a container's bottom would meet the table: drinks reach
+          # further below the hand. The map's plans are made for this one, and for go_to_speed_scale 0.6.
+          lower_from: 0.12
+          # A drink taller than a container meets the table sooner ...
+          contact_ignore_m: 0.05
+          # ... up to this far (m) above where a container's bottom would.
+          early_stop: 0.06
+          # The driver's "stiff" profile: at place_container's (half this) the wrist sagged 5-6 deg.
+          impedance_kq: [160.0, 160.0, 160.0, 160.0, 60.0, 60.0, 60.0]
+          impedance_zeta: 0.7
+        publishes: &place_mug_publishes [/place_mug/status]
+        subscribes: &place_mug_subscribes
+          - /tf
+          - /tf_static
+          - /scene_camera/color/image_raw
+          - /scene_camera/color/camera_info
+          - /scene_camera/depth/image_rect_raw
+      # place_mug_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
+      - id: place_mug_local
+        kind: docker
+        ros_node_name: place_mug
+        container:
+          <<: *place_mug_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container:local
+          pull_policy: never
+        params: *place_mug_params
+        publishes: *place_mug_publishes
+        subscribes: *place_mug_subscribes
+      - id: place_mug_mock
+        kind: docker
+        container:
+          <<: *place_mug_container
+          command: ["/module_ws/install/place_container/lib/place_container/place_mug_node", "--ros-args", "-p", "mock:=true"]
+        publishes: *place_mug_publishes
+        subscribes: *place_mug_subscribes
 
   - name: go_home
     description: Go home -- the touchscreen's floating Home and gripper buttons (rammp-kitchen-capability-engines)
@@ -5070,6 +5182,7 @@ nodes:
         container:
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode:local
           pull_policy: never
+          runtime: nvidia
           network_mode: host
           ipc: host
           runtime: nvidia

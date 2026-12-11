@@ -29,7 +29,6 @@ selections:
   # Through the arm's Vision Puck. On the sensor network instead: oak_d_pro_docker
   # (config/robots/flatbot/README.md, "Switching the wrist camera": the same cameras).
   wrist_camera: oak_d_pro_puck_docker
-  foxglove: foxglove_bridge_docker
   # One release for all three; see the manifest's `arm` node.
   arm: kinova_gen3_driver
   arm_state_publisher: kinova_gen3_description
@@ -58,6 +57,9 @@ selections:
   microwave_grab: microwave_grab_local
   button_press: button_press_local
   place_container: place_container_local
+  # A held drink, put down where the user taps; its own button on the table. Its map is copied to the robot by hand
+  # (the manifest's node); without it the button is unavailable.
+  place_mug: place_mug_local
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
   go_home: go_home_local
   # Built on the robot, never pulled (the manifest's node says how). Comes up dry
@@ -107,8 +109,13 @@ overrides:
     # #260) refused every place_here on this chair, the spot out of reach straight
     # out. Both executed place_here of 2026-12-05 on snorlax completed with `level`.
     carry_targets: level
+    # The tupperware goes where the user taps on gen_1_5's preplanned counter map (snorlax:
+    # /home/snorlax/daily/data/place_container/maps/, copied there by hand; without it every tap is refused).
+    place_map: counter_gen15_routes
     record_bag: false
-  # No rosbags: record_bag false for all six engines that record (place_container's is above), as in
+  place_mug:
+    record_bag: false
+  # No rosbags: record_bag false for all seven engines that record (place_container's is above), as in
   # the demo launch. The manifest's default is already false; these keep it off if that changes.
   fridge:
     # The fridge line-up guide before the open (engines #176): on the touchscreen's Open

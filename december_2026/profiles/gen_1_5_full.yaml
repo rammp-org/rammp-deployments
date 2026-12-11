@@ -109,6 +109,10 @@ overrides:
     wrist_first: false
     line_up_far_m: 0.8  # gen_1_5's reach for the line-up (box opening's attended runs of 11-30 to 12-02)
     speed_scale: 0.5
+    # The table line-up guide on the UI before the run (camera picture, the reach area in green); off
+    # by default, so without this the run falls back to the line-up with no picture. A no-op on box_opening:dev
+    # until engines #223 is in it.
+    ui_line_up_table: true
     mission_frames: true
     video: true
   grab_container:

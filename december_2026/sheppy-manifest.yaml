@@ -3169,6 +3169,11 @@ nodes:
           # opening sends its progress again every 30 s, and caps a goal's line-ups in all (engines PR #87). 0.0:
           # the orchestrator's 120 s from the goal, and a line-up has what is left of it
           ui_line_up_s: 300.0
+          # the table line-up guide on the UI before open_box (engines #223): the person drives the chair on the
+          # wrist camera's picture, the arm's reach drawn on it, and Open is offered once lined up; it replaces the
+          # line-up above for goals from the UI. Needs odom3d. false (the default): that line-up. A no-op on an
+          # image without it
+          ui_line_up_table: false
           # the mock only: every failure box_opening can really report, cycled through once each, before the mock
           # always succeeds (engines #76); 0 turns the cycle off
           mock_fail_repeat: 1

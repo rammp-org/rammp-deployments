@@ -9,8 +9,9 @@
 # each on the CI image of one commit (neither has cut a release yet), and the
 # cameras, static_tf and perception on the images the manifest already
 # pins.
-# Not pinned yet: the engines (the kitchen engines' :dev; feeding and drinking
-# :latest), as in gen_1_5_full. fridge_peering_mode is pinned by digest (engines #212).
+# The engines are pinned by digest (the manifest's <engine>_pinned alternatives): the kitchen engines
+# to their CI builds (most of engines dev c741d0e2, 2026-12-11), feeding 0.8.79 and drinking 0.2.52.
+# Not pinned yet: microwave and microwave_place (:dev).
 # The UI runs whichever build scripts/install_ui.sh last installed, as in
 # gen_1_5_full.
 # The release planner does not publish /rammp_curobo/collision_model, so the arm
@@ -65,26 +66,27 @@ selections:
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge_pinned
   orchestrator: orchestrator_pinned
-  # Pinned by digest: the fridge hook and box opening (box_opening_pinned, engines 5c3c4129), and sam3 above
-  # (sam3_pinned, its sha-5f12d6a build). The other engines use development images.
+  # Pinned by digest: the fridge hook, box opening (engines 5c3c4129), sam3 above (its sha-5f12d6a build), and
+  # grab_container, place_container, place_mug, button_press, microwave_grab, go_home (engines dev c741d0e2),
+  # feeding (0.8.79) and drinking (0.2.52). microwave and microwave_place use development images.
   box_opening: box_opening_pinned
   # The tupperware grab (engines #140's hybrid route; its settings under overrides).
-  grab_container: grab_container_dev
+  grab_container: grab_container_pinned
   fridge: fridge_hook
-  feeding: rammp_feeding_latest
-  drinking: rammp_drinking_latest
+  feeding: rammp_feeding_pinned
+  drinking: rammp_drinking_pinned
   microwave: microwave_dev
   # Both offer "Grab Tupperware" (`retrieve`) on a food container tap: with the two up,
   # the tap has two engines answering (#241).
   microwave_place: microwave_place_dev
-  microwave_grab: microwave_grab_dev
-  button_press: button_press_dev
-  place_container: place_container_dev
+  microwave_grab: microwave_grab_pinned
+  button_press: button_press_pinned
+  place_container: place_container_pinned
   # A held drink, put down where the user taps; its own button on the table. Its map is copied to the robot by hand
   # (the manifest's node); without it the button is unavailable.
-  place_mug: place_mug_dev
+  place_mug: place_mug_pinned
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
-  go_home: go_home_dev
+  go_home: go_home_pinned
   # Pinned by digest: engines #212's fridge_peering_mode (the manifest's node says which build). Comes up
   # dry (allow_execute false), unlike the others.
   fridge_peering_mode: fridge_peering_mode_pinned

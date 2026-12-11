@@ -282,7 +282,9 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    assert len(values) == 19
+    # 19, and the demo launch's pins of the four engines that record (button_press, microwave_grab,
+    # place_container, place_mug), whose params are the same anchors.
+    assert len(values) == 23
     assert not any(values.values())
 
 
@@ -313,6 +315,14 @@ DEV_IMAGES = {
     "ui_bridge": ("ui_bridge_pinned", "ui_bridge"),
     "fridge": ("fridge_hook", "fridge_hook_dev"),
     "box_opening": ("box_opening_pinned", "box_opening_dev"),
+    "grab_container": ("grab_container_pinned", "grab_container_dev"),
+    "place_container": ("place_container_pinned", "place_container_dev"),
+    "place_mug": ("place_mug_pinned", "place_mug_dev"),
+    "button_press": ("button_press_pinned", "button_press_dev"),
+    "microwave_grab": ("microwave_grab_pinned", "microwave_grab_dev"),
+    "go_home": ("go_home_pinned", "go_home_dev"),
+    "feeding": ("rammp_feeding_pinned", "rammp_feeding_latest"),
+    "drinking": ("rammp_drinking_pinned", "rammp_drinking_latest"),
     "sam3": ("sam3_pinned", "sam3_dev"),
     "fridge_peering_mode": ("fridge_peering_mode_pinned", "fridge_peering_mode_dev"),
 }

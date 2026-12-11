@@ -2355,6 +2355,18 @@ nodes:
         params: *feeding_params
         subscribes: *feeding_subscribes
         publishes: *feeding_publishes
+      # rammp_feeding_latest pinned by digest for the demo launch (0_december_2026_demo_launch): what `:latest`
+      # pointed to on 2026-12-11, the 0.8.79 release (built 06:27Z). Everything else is rammp_feeding_latest's
+      # (anchors); its dev profile keeps rammp_feeding_latest.
+      - id: rammp_feeding_pinned
+        kind: docker
+        container:
+          <<: *feeding_container
+          image: ghcr.io/rammp-org/rammp-feeding@sha256:f6c3ca37c09445efe695e4cf8d5d1d6f1d3ba0bd36205bfef1ee278a62bae5b0
+          pull_policy: prefer_latest
+        params: *feeding_params
+        publishes: *feeding_publishes
+        subscribes: *feeding_subscribes
       # The same engine on an image built on this machine from a local checkout of rammp-feeding
       # (`docker build -t ghcr.io/rammp-org/rammp-feeding:local .` there), never pulled. For demo_launch_local.
       - id: rammp_feeding_local
@@ -2480,6 +2492,18 @@ nodes:
         params: *drinking_params
         subscribes: *drinking_subscribes
         publishes: *drinking_publishes
+      # rammp_drinking_latest pinned by digest for the demo launch (0_december_2026_demo_launch): what `:latest`
+      # pointed to on 2026-12-11, the 0.2.52 release (built 06:24Z). Everything else is rammp_drinking_latest's
+      # (anchors); its dev profile keeps rammp_drinking_latest.
+      - id: rammp_drinking_pinned
+        kind: docker
+        container:
+          <<: *drinking_container
+          image: ghcr.io/rammp-org/rammp-drinking@sha256:dd16e22490002b23ba36c84a4fa68d85d6e4c507ecd1ddd506286fb3a12c1a0f
+          pull_policy: prefer_latest
+        params: *drinking_params
+        publishes: *drinking_publishes
+        subscribes: *drinking_subscribes
       # The same engine on an image built on this machine from a local checkout of rammp-drinking
       # (`docker build -t ghcr.io/rammp-org/rammp-drinking:local .` there), never pulled. For demo_launch_local.
       - id: rammp_drinking_local
@@ -3613,6 +3637,19 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /scene_camera/depth/camera_info
           - /perception/object_detections
+      # button_press_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z). Everything else is button_press_dev's
+      # (anchors); its dev profile keeps button_press_dev.
+      - id: button_press_pinned
+        kind: docker
+        ros_node_name: button_press
+        container:
+          <<: *button_press_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/button_press@sha256:3773937989a9728aaf782609846fd2f6d2942c34c53024507250dd392b976526
+          pull_policy: prefer_latest
+        params: *button_press_params
+        publishes: *button_press_publishes
+        subscribes: *button_press_subscribes
       # button_press_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=button_press TAG=local` there), never pulled. For demo_launch_local.
       - id: button_press_local
@@ -3823,6 +3860,19 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/table_clear
+      # grab_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z). Everything else is
+      # grab_container_dev's (anchors); its dev profile keeps grab_container_dev.
+      - id: grab_container_pinned
+        kind: docker
+        ros_node_name: grab_container
+        container:
+          <<: *grab_container_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/grab_container@sha256:b709947eb14e2776a5fb1ffc23d651fe409f7b0d3f376e3f7d0ee786fe20f972
+          pull_policy: prefer_latest
+        params: *grab_container_params
+        publishes: *grab_container_publishes
+        subscribes: *grab_container_subscribes
       # grab_container_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=grab_container TAG=local` there), never pulled. For demo_launch_local.
       - id: grab_container_local
@@ -4609,6 +4659,19 @@ nodes:
           - /go_to_joint_config/_action/status
           - /go_to_joint_configs/_action/status
           - /microwave_grab/status
+      # microwave_grab_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z); both its buttons (Grab, Manual Grab).
+      # Everything else is microwave_grab_dev's (anchors); its dev profile keeps microwave_grab_dev.
+      - id: microwave_grab_pinned
+        kind: docker
+        ros_node_name: microwave_grab
+        container:
+          <<: *microwave_grab_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab@sha256:1b8f4e94c7cd399886f23e43a7dc8775696aaf1daec2e8cfb82e56e67cd3a150
+          pull_policy: prefer_latest
+        params: *microwave_grab_params
+        publishes: *microwave_grab_publishes
+        subscribes: *microwave_grab_subscribes
       # microwave_grab_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=microwave_grab TAG=local` there), never pulled. For demo_launch_local.
       - id: microwave_grab_local
@@ -4965,6 +5028,19 @@ nodes:
           - /perception/object_detections_raw
           # the table line-up (ui_line_up, engines #237): odom3d's tracked table, during that action only
           - /perception/object_detections
+      # place_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z); Place Container and Manual Place.
+      # Everything else is place_container_dev's (anchors); its dev profile keeps place_container_dev.
+      - id: place_container_pinned
+        kind: docker
+        ros_node_name: place_container
+        container:
+          <<: *place_container_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:353ff48b737004e9b110ad6e7aecc577c14b16ab868496adecc46432a7e8c5d5
+          pull_policy: prefer_latest
+        params: *place_container_params
+        publishes: *place_container_publishes
+        subscribes: *place_container_subscribes
       # place_container_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
       - id: place_container_local
@@ -5061,6 +5137,19 @@ nodes:
           - /scene_camera/color/image_raw
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
+      # place_mug_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z), place_container's image as
+      # place_container_pinned. Everything else is place_mug_dev's (anchors); its dev profile keeps place_mug_dev.
+      - id: place_mug_pinned
+        kind: docker
+        ros_node_name: place_mug
+        container:
+          <<: *place_mug_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:353ff48b737004e9b110ad6e7aecc577c14b16ab868496adecc46432a7e8c5d5
+          pull_policy: prefer_latest
+        params: *place_mug_params
+        publishes: *place_mug_publishes
+        subscribes: *place_mug_subscribes
       # place_mug_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
       - id: place_mug_local
@@ -5177,6 +5266,19 @@ nodes:
           ui_bridge_node_name: ui_bridge_node
         publishes: &go_home_publishes [/go_home/status]
         subscribes: &go_home_subscribes []
+      # go_home_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z). Everything else is go_home_dev's
+      # (anchors); its dev profile keeps go_home_dev.
+      - id: go_home_pinned
+        kind: docker
+        ros_node_name: go_home
+        container:
+          <<: *go_home_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/go_home@sha256:5f7034011505cdb5e9751bd770fd923f3adb17e078fe24502d4942baf8f49662
+          pull_policy: prefer_latest
+        params: *go_home_params
+        publishes: *go_home_publishes
+        subscribes: *go_home_subscribes
       # go_home_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=go_home TAG=local` there), never pulled. For demo_launch_local.
       - id: go_home_local

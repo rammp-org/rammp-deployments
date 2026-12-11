@@ -833,8 +833,8 @@ nodes:
           expect_gripper: true
           # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
           # driver's default, [30, 30, 22, 22, 7, 7, 7], with joints 5-7 at 9 (the small actuators'
-          # torque limit) for the fridge open's hook pull and the microwave close's push (their
-          # open/close_contact_thresholds). The driver refuses a request with a value over this,
+          # torque limit) for the fridge open and close and the microwave close's push (their
+          # *_contact_thresholds). The driver refuses a request with a value over this,
           # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
           contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
         publishes:
@@ -895,8 +895,8 @@ nodes:
           expect_gripper: true
           # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
           # driver's default, [30, 30, 22, 22, 7, 7, 7], with joints 5-7 at 9 (the small actuators'
-          # torque limit) for the fridge open's hook pull and the microwave close's push (their
-          # open/close_contact_thresholds). The driver refuses a request with a value over this,
+          # torque limit) for the fridge open and close and the microwave close's push (their
+          # *_contact_thresholds). The driver refuses a request with a value over this,
           # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
           contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
           # enforce | observe | off (the driver's default is enforce). observe logs a contact and
@@ -2753,6 +2753,10 @@ nodes:
           # and the latched stop refused the release, the hand left on the handle (12-10 22:28). The driver's
           # default comes back afterwards.
           open_contact_thresholds: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
+          # The same, at the ceiling, for the close's arm motion and close_base's push and back-off. The engine's
+          # default for both is [16, 16, 12, 12, 6, 6, 4].
+          close_contact_thresholds: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
+          close_base_contact_thresholds: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
           open_grasp_offset_m: 0.1
           open_base_moves: false
           # An open with no goal options requests execution. allow_execute still gates it.

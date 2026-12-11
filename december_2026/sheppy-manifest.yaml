@@ -5179,6 +5179,7 @@ nodes:
         container:
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode:local
           pull_policy: never
+          runtime: nvidia
           network_mode: host
           ipc: host
           runtime: nvidia

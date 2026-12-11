@@ -3329,6 +3329,10 @@ nodes:
           world: world_flatbot.yaml
           # where runs keep their logs, captures and videos (the volume above)
           state_dir: /state
+          # The look's lid net runs the TensorRT engine built into this directory (in the volume above; by the node
+          # on its first start there, about 6 minutes, torch meanwhile), else its weights on torch. "" = torch. The
+          # file is the one microwave_grab builds from the same weights: copied here, nothing is built.
+          lid_engine_dir: /state/engines
           # a video of both cameras from the grip to the set-down, written after each
           # run (the newest 20 kept): on for attended data collection only
           video: false
@@ -3759,6 +3763,8 @@ nodes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+            # The ring detector's TensorRT engine, built once per robot and kept across restarts (model_engine_dir).
+            - /home/snorlax/daily/data/grab_container:/config/grab_container
           # The ring detector's YOLO runs on the GPU (the mock has none and needs none), through JetPack's
           # NVIDIA runtime, not --gpus: on snorlax `gpus: all` fails at start ("invoking the NVIDIA Container
           # Runtime Hook directly ... is not supported").
@@ -3780,6 +3786,11 @@ nodes:
           # The YOLO segmentation weights with the ring's `grabber` class: the brim detector fine-tuned on RAMMS
           # renders, installed in the image (engines capabilities/grab_container/models/README.md).
           model_path: /module_ws/install/grab_container/share/grab_container/models/food_container_brim_seg.pt
+          # The detector runs the TensorRT engine built from those weights into this directory (the volume above; by
+          # the node on its first start there, about 6 minutes, torch meanwhile), else the weights on torch. "" =
+          # torch. The file is the one microwave_grab builds from the same weights (its engines/ directory): copied
+          # here, nothing is built.
+          model_engine_dir: /config/grab_container/engines
           # Wrist camera (the flatbot's OAK-D); depth must be aligned to colour. camera_frame "" = the
           # colour image's frame_id.
           color_topic: /wrist_camera/color/image_raw
@@ -4509,7 +4520,7 @@ nodes:
           # container on the wrist view on 12-10 and its whole-container mask gives no brim height.
           container_detector: brim_yolo
           brim_model_path: ""  # empty: packaged weights
-          brim_engine_dir: /config/microwave_grab/engines  # TensorRT engine built once per robot; empty: torch
+          brim_engine_dir: /config/microwave_grab/engines  # TensorRT engine, built by the node once per robot; empty: torch
           cavity_height_offset_m: -0.021  # lower the fitted oven by 21 mm
           take_clear_min: 0.005  # 5 mm for local insertion, lift and withdrawal checks
           door_geometry_file: /microwave_data/door.json

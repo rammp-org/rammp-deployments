@@ -44,8 +44,7 @@
 # Before bringing it up, stop anything that would run a second copy: the
 # kitchen-ui tmux session (the UI's ports), any `ros2 run` of ui_bridge_node or
 # orchestrator_node.
-# Every kitchen engine comes up ARMED (allow_execute) for the touchscreen, but
-# fridge_peering_mode, which is dry until flipped in the TUI (`p`).
+# Every kitchen engine comes up ARMED (allow_execute) for the touchscreen.
 # The hook fridge's open and microwave_place's place load the arm past the
 # driver's stock contact thresholds (#275): expect the arm to stop there until
 # the engines raise them for their contact.
@@ -94,7 +93,7 @@ selections:
   # Close the microwave or fridge door by hand: the arm holds a pose while the user drives the chair to
   # push it shut (the manifest's node).
   manual_close: manual_close_dev
-  # Engines dev's :dev, where the demo pins it. Comes up dry (allow_execute false), unlike the others.
+  # Engines dev's :dev, where the demo pins it.
   fridge_peering_mode: fridge_peering_mode_dev
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel

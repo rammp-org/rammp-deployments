@@ -4660,6 +4660,21 @@ nodes:
           detections_topic: /perception/object_detections_raw
           # Wait this long (s) for the scene camera's depth, camera_info and tf.
           scene_wait_s: 3.0
+          # place_here's picker from a preplanned map (engines #174): the counter where the place plans from the grab's
+          # end pose, bright on the scene camera's live picture; nothing is planned while the user picks. A map
+          # directory's name in <state_dir>/maps/, made by the engine's tools/preplan.py for one robot and counter
+          # height: the robot must have it, place_here refuses without it. "" = the picture picker. Objects on the
+          # table are not checked: the user picks the spot.
+          place_map: ""
+          # At Place here the spot's stored plan runs as it is with every joint within place_map_plan_tol_deg (deg) of the
+          # map's start; within place_map_lineup_deg a checked joint move there goes first; further, it is planned live.
+          place_map_plan_tol_deg: 0.1
+          place_map_lineup_deg: 3.0
+          # The picker's live picture (frames a second); the table is measured once, from this many frames together; one
+          # more tilted than this (deg) can't be picked on.
+          place_map_hz: 3.0
+          place_map_frames: 5
+          place_map_max_tilt_deg: 5.0
           # The offered spots: this far apart (m); the table must reach this far past the container's footprint (m);
           # nothing on the table closer to the footprint than this (m).
           spot_step: 0.09
@@ -4776,6 +4791,84 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
+
+  - name: place_mug
+    description: Place mug -- put the held drink down on the table where the user taps (rammp-kitchen-capability-engines)
+    select: single
+    alternatives:
+      # Transcribed from rammp-kitchen-capability-engines' capabilities/place_container/rammp-alternative.place_mug.yaml
+      # (and .place_mug.mock.yaml) at engines dev 0b6b7ae (#174), diverging as the fridge node above says. A second
+      # engine from place_container's image: its parameters are place_container's, but the ones below.
+      #
+      # Needs what place_container needs, and its map: /home/snorlax/daily/data/place_mug/maps/drink_0deg (160-220 MB,
+      # made by the engine's tools/preplan_mug.py for one robot and counter height; copied to the robot by hand).
+      # Without it the button is there but unavailable, saying so.
+      #
+      # Run ONE place_mug node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Objects on the table are not
+      # checked: the user picks the spot.
+      #
+      # On gen_1_5, 2026-12-10: it placed once, and once stopped in the carry holding the drink (PATH_TOLERANCE_VIOLATED),
+      # not yet explained.
+      - id: place_mug_dev
+        kind: docker
+        ros_node_name: place_mug
+        container: &place_mug_container
+          <<: *place_container_container
+          command: ["/module_ws/install/place_container/lib/place_container/place_mug_node"]
+          # state_dir: the map, the start position and the descent recordings, kept across restarts.
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+            - /home/snorlax/daily/data/place_mug:/config/place_mug
+        params: &place_mug_params
+          <<: *place_container_params
+          state_dir: /config/place_mug
+          # The preplanned map: a directory in state_dir/maps/.
+          mug_map: drink_0deg
+          # The drink's radius (m): the picker's outline, which stays spot_edge_margin from the table's edge.
+          mug_radius_m: 0.045
+          # A tap where the arm can't place goes to the nearest clear spot where it can, at most this far (m); 0 =
+          # refuse it. A spot that won't plan does too, one looked for at most this long (s).
+          mug_nearest_m: 0.30
+          mug_nearest_s: 30.0
+          # The slow lowering starts this far (m) above where a container's bottom would meet the table: drinks reach
+          # further below the hand. The map's plans are made for this one, and for go_to_speed_scale 0.6.
+          lower_from: 0.12
+          # A drink taller than a container meets the table sooner ...
+          contact_ignore_m: 0.05
+          # ... up to this far (m) above where a container's bottom would.
+          early_stop: 0.06
+          # The driver's "stiff" profile: at place_container's (half this) the wrist sagged 5-6 deg.
+          impedance_kq: [160.0, 160.0, 160.0, 160.0, 60.0, 60.0, 60.0]
+          impedance_zeta: 0.7
+        publishes: &place_mug_publishes [/place_mug/status]
+        subscribes: &place_mug_subscribes
+          - /tf
+          - /tf_static
+          - /scene_camera/color/image_raw
+          - /scene_camera/color/camera_info
+          - /scene_camera/depth/image_rect_raw
+      # place_mug_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
+      - id: place_mug_local
+        kind: docker
+        ros_node_name: place_mug
+        container:
+          <<: *place_mug_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container:local
+          pull_policy: never
+        params: *place_mug_params
+        publishes: *place_mug_publishes
+        subscribes: *place_mug_subscribes
+      - id: place_mug_mock
+        kind: docker
+        container:
+          <<: *place_mug_container
+          command: ["/module_ws/install/place_container/lib/place_container/place_mug_node", "--ros-args", "-p", "mock:=true"]
+        publishes: *place_mug_publishes
+        subscribes: *place_mug_subscribes
 
   - name: go_home
     description: Go home -- the touchscreen's floating Home and gripper buttons (rammp-kitchen-capability-engines)

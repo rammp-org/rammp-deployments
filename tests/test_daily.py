@@ -282,7 +282,7 @@ def test_record_bags_switch_reaches_every_engine_that_records():
         for a in n["alternatives"]
         if "record_bag" in a.get("params", {})
     }
-    assert len(values) == 17
+    assert len(values) == 19
     assert not any(values.values())
 
 

@@ -2154,11 +2154,14 @@ nodes:
       # CI built for main 581538c (rammp-UI-bridge#27, 2026-12-07; CI green): a tap on the camera
       # overlay away from every object reaches the engine's open question as `image_tapped`
       # (#272: place_container's tap on the table). Before it (c4c6d01) the bridge dropped such taps.
+      # Now by digest, CI's build of main 1459752 (2026-12-10, `:main` on 12-11 and what snorlax's sheppy-ui_bridge
+      # runs): 581538c plus the wrist camera's RGB-D forwarded beside the scene camera's (rammp-UI-bridge#29) and
+      # the RequestUserInput accept race fixed (#20, #30).
       - id: ui_bridge_pinned
         kind: docker
         container:
           <<: *ui_bridge_container
-          image: ghcr.io/rammp-org/rammp-ui-bridge:sha-581538ca969c696d7d4f9a16b3200735c864a634
+          image: ghcr.io/rammp-org/rammp-ui-bridge@sha256:7a01f20763bbcbfb70d1b1d990cf64ae10c24643c26a2db33d2cdfbc141364c5
         params: *ui_bridge_params
         publishes: *ui_bridge_publishes
         subscribes: *ui_bridge_subscribes

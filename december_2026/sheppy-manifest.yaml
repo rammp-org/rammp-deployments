@@ -4496,15 +4496,17 @@ nodes:
             # The microwave node's data_dir on the host, read-only: door_geometry_file is its door.json.
             - /home/snorlax/daily/data/microwave:/microwave_data:ro
             - /home/snorlax/daily/data/microwave_grab:/config/microwave_grab
+        # The engine's own fragment as of engines #256 (in e9fc5a49), the PR trusted for the December demo.
         params: &microwave_grab_params
           dock_check: true
-          dock_line_up_s: 0.0
+          # live line-up: the UI guides the chair into the zone for up to this long (s; 0: refuse once with the advice)
+          dock_line_up_s: 90.0
           dock_back_up_m: 0.17
-          # Gen 1.5 dock validated on 2026-12-08: mouth 5-30 cm right of the arm in arm_mount.
-          dock_depth_m: [0.85, 0.95]
-          dock_lateral_m: [-0.3, -0.05]
-          dock_yaw_deg: [-5.0, 5.0]
-          container_detector: sam3
+          # The dock zone and the floor box's target are built in (engines #256: dock_zone.ZONE / TARGET, from the
+          # twin sweep); dock_depth_m / dock_lateral_m / dock_yaw_deg set here are ignored with a warning.
+          # The brim model: its mask also measures the brim's height for the grasp (cavity_brim_source); SAM3 saw no
+          # container on the wrist view on 12-10 and its whole-container mask gives no brim height.
+          container_detector: brim_yolo
           brim_model_path: ""  # empty: packaged weights
           brim_engine_dir: /config/microwave_grab/engines  # TensorRT engine built once per robot; empty: torch
           cavity_height_offset_m: -0.021  # lower the fitted oven by 21 mm
@@ -4522,14 +4524,20 @@ nodes:
           # /config/robot mount above)
           cavity_model: true
           cavity_pitch_deg: 16.0  # the hand nose-down for the reach in
-          cavity_brim_height_m: 0.060  # tool height over the fitted glass at the grasp
+          cavity_brim_source: measured  # the tool at the brim's height the wrist camera measures ("model": the line below)
+          cavity_brim_offset_m: 0.0  # the tool this far above the measured brim
+          cavity_brim_height_m: 0.060  # the model's brim over the fitted glass: the check, and the height when not measured
           cavity_grip_open: 0.5  # the gripper closed this far before the reach in (fingertips ~43 mm apart)
           cavity_grasp_depth: -0.025  # tool 25 mm short of the detected brim front
           cavity_lift: 0.024  # nominal vertical rise after closing
           cavity_lift_pitch_deg: -22.0  # the nose-up turn during the rise
           cavity_margin: 0.005  # the hand's hull off the glass and ceiling at the chosen height
-          cavity_brim_tol: 0.04  # detected container point vs the model's brim height
+          cavity_brim_tol: 0.04  # the measured brim (else the detected point) vs the model's brim height
           cavity_heading: oven  # the line in along the oven's axis ("home": the viewing pose's heading)
+          cavity_seed_approach: true  # pre-validate in-cavity local legs before cuRobo and warm-start with seed_traj / preferred_joints
+          cavity_yaw_offsets_deg: [0.0, 10.0, 15.0, -10.0, -15.0]  # circular-brim approach yaws; 0, then away from left door
+          cavity_min_wrist_deg: 10.0  # prefer routes with |J6| >= 10 deg to avoid wrist-singularity whips
+          grasp_view: true  # Pick From Microwave shows the container's outline and the planned grasp on the wrist feed
           ui_bridge_node_name: ui_bridge_node
           record_bag: *record_bags
           bag_frame_hz: 1.0
@@ -4618,7 +4626,7 @@ nodes:
           # Consecutive agreeing masks from the selected detector.
           rim_frames: 3
           rim_mask_iou: 0.85
-          rim_timeout_s: 60.0
+          rim_timeout_s: 20.0  # 3 frames take < 2 s on the GPU; brim_yolo also ends after 25 frames without a brim
           # the grasp: the tool frame this far (m) past the detected container point along the hand's heading (- = short of it) ...
           grasp_depth: 0.0
           # ... and this far (m) above it

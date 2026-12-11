@@ -312,6 +312,7 @@ DEV_IMAGES = {
     "orchestrator": ("orchestrator_pinned", "orchestrator"),
     "ui_bridge": ("ui_bridge_pinned", "ui_bridge"),
     "fridge": ("fridge_hook", "fridge_hook_dev"),
+    "box_opening": ("box_opening_pinned", "box_opening_dev"),
 }
 
 

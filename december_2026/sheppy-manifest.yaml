@@ -3228,6 +3228,20 @@ nodes:
         params: *box_opening_params
         publishes: *box_opening_publishes
         subscribes: *box_opening_subscribes
+      # box_opening pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5c3c4129 (#241, the
+      # joystick carry's process ends before the run goes on; with #223's wrist line-up and table guide, #207's
+      # joystick carry), the build gen_1_5 ran on 12-10 (box_opening:local there). Not #239 (TensorRT for its model):
+      # that build is not robot-tested yet.
+      - id: box_opening_pinned
+        tier: experimental
+        kind: docker
+        ros_node_name: box_opening
+        container:
+          <<: *box_opening_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/box_opening@sha256:609cfef053a67b905aac469a53e86a46dbff3edd274d9cc3e3d063879143b1d4
+        params: *box_opening_params
+        publishes: *box_opening_publishes
+        subscribes: *box_opening_subscribes
       - id: box_opening_mock
         kind: docker
         container:

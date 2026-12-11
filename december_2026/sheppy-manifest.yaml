@@ -5570,8 +5570,6 @@ nodes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-        # The local build's parameters, the ones trusted for the December demo: its node defaults where the manifest
-        # of 4e97386 left them unset, as it ran on gen_1_5 on 2026-12-11.
         params: &fridge_peering_mode_params
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it.
@@ -5629,8 +5627,7 @@ nodes:
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
           # this capability (fridge_peering_mode/node.py PARAMS: the comments there say what each is)
-          # Armed, as the local build ran on gen_1_5 (flipped in the TUI on 12-10 and 12-11): dry, the fridge tap
-          # offers nothing (look_inside_fridge unavailable).
+          # Armed: dry, the fridge tap offers nothing (look_inside_fridge unavailable).
           allow_execute: true
           base_shared: true
           base_shared_required: true
@@ -5669,8 +5666,8 @@ nodes:
           front_interior_prompt: "refrigerator interior"
           front_door_face_ahead_m: 0.0505
           front_check_plane_ahead_m: 0.055
-          front_check_frames: 15
-          front_check_yaw_deg: 5.0
+          front_check_frames: 3
+          front_check_yaw_deg: 25.0
           front_max_disagreement_m: 0.15
           front_max_lateral_disagreement_m: 0.15
           front_live_confirm: true
@@ -5690,7 +5687,7 @@ nodes:
           scan_depth_frames: 3
           item_sam3_threshold: 0.4
           item_mask_erode_px: 2
-          item_depth_range_m: [0.1, 1.2]
+          item_depth_range_m: [0.1, 2.2]
           item_min_depth_m: 0.0
           item_outside_margin_m: 0.05
           item_merge_m: 0.05
@@ -5701,9 +5698,9 @@ nodes:
           lookat_target: "front"
           lookat_ahead_offset_m: 0.0
           lookat_max_shift_m: 0.1
-          lookat_speed: 0.5
-          lookat_joint_speed_rad_s: 0.6
-          curobo_speed_scale: 0.6
+          lookat_speed: 0.9
+          lookat_joint_speed_rad_s: 0.75
+          curobo_speed_scale: 0.65
           lookat_max_joint_deg: 90.0
           lookat_home_tol_deg: 3.0
           lookat_backoff_m: 0.1
@@ -5729,7 +5726,7 @@ nodes:
           feed_live_max_age_s: 1.0
           pan_twitch: true
           pan_twitch_max_deg: 4.0
-          pan_twitch_speed: 15.0
+          pan_twitch_speed: 30.0
           view_standoffs_m: [0.2, 0.45]
           view_margin_m: 0.03
           grab_standoff_m: 0.36
@@ -5773,7 +5770,7 @@ nodes:
           door_pin_behind_face_m: 0.019
           approach_enabled: true
           approach_chair: true
-          approach_speed_mps: 0.1
+          approach_speed_mps: 0.18
           approach_accel_mps2: 0.3
           approach_deadzone: 0.15
           approach_start_out_m: 0.15
@@ -5788,8 +5785,8 @@ nodes:
           approach_base_accel_mps2: 0.08
           approach_drive_limits: false
           approach_auto_grab: true
-          approach_grab_range_m: 0.05
-          approach_base_max_m: 0.4
+          approach_grab_range_m: 0.08
+          approach_base_max_m: 1.20
           approach_trim_margin_m: 0.03
           approach_chair_margin_m: 0.08
           approach_chair_boxes_m: [-0.97, 0.09, -0.64, 0.06, -0.51, 1.1, 0.09, 0.27, -0.64, -0.04, -0.51, -0.33, 0.09, 0.27, -0.64, -0.17, -0.52, 0.41]
@@ -5798,15 +5795,15 @@ nodes:
           approach_force_stop_n: 12.0
           approach_max_joint_turn_deg: 120.0
           approach_corridor_clear_m: 0.02
-          approach_exit_speed_mps: 0.05
+          approach_exit_speed_mps: 0.10
           approach_retreat_clear_m: 0.1
           carry_speed_mps: 0.20
-          carry_speed_cup_mps: 0.2
+          carry_speed_cup_mps: 0.16
           carry_accel_mps2: 0.35
           approach_forearm_box_m: [-0.327, -0.0175, 0.388, 0.37, 0.09, 0.08]
           approach_forearm_goal_min_m: 0.045
-          approach_route_fast_mps: 0.16
-          approach_route_fast_joint_rad_s: 0.85
+          approach_route_fast_mps: 0.18
+          approach_route_fast_joint_rad_s: 0.75
           approach_base_frame: "base_link"
           approach_odom_topic: "/base/odom"
           grab_mode: grasp
@@ -5829,7 +5826,7 @@ nodes:
           grab_container_reach_in_m: 0.3
           grab_container_lift_m: 0.02
           grab_container_clear_min_m: 0.005
-          grab_container_empty_grip: 0.97
+          grab_container_empty_grip: 0.995
           grab_pre_j2_max_deg: 20.0
           grab_ik_timeout_s: 30.0
           grab_min_wrist_deg: 10.0
@@ -5837,7 +5834,7 @@ nodes:
           grab_min_elbow_deg: 20.0
           grab_can_height_frac: 0.6
           grab_refine_tol_m: 0.05
-          grab_refine_debug_dir: "/tmp/fpm_refine"
+          grab_refine_debug_dir: ""
           grab_recover_auto: true
           grab_cup_lift_m: 0.02
           grab_cup_turn_ok_deg: [-5.0, 35.0]
@@ -5848,11 +5845,9 @@ nodes:
           grab_cup_scene_offset_m: [0.008, -0.011, -0.005]
           grab_cup_look_back_m: 0.1
           grab_cup_as_can_extra_m: 0.01
-          # Up 0, the pinned build's default: it streams straight to this point, with no grasp drop.
-          # The local build's 2.2 cm cancelled grab_container's -2.1 cm drop; here it aims 2.2 cm high.
           grab_container_brim_offset_m: [0.015, 0.0, 0.0]
           grab_container_look_back_m: 0.35
-          grab_container_look_up_m: 0.12
+          grab_container_look_up_m: 0.10
         publishes: &fridge_peering_mode_publishes
           - /base/setpoint/twist
           - /fridge_peering_mode/status

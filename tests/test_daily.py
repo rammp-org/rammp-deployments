@@ -330,6 +330,8 @@ DEV_IMAGES = {
 # build): node -> (the demo's pinned alternative, the local profile's tagged one). Its dev profile is DEV_IMAGES'.
 DEMO_PINS = {
     "sam3": ("sam3_pinned", "sam3_docker"),
+    "object_tracker": ("odom3d_pinned", "odom3d"),
+    "scene_segmenter": ("rfdetr_tracking_pinned", "rfdetr_tracking"),
     "arm": ("kinova_gen3_driver_pinned", "kinova_gen3_driver"),
     "arm_control_panel": ("kinova_gen3_panel_pinned", "kinova_gen3_panel"),
     "arm_state_publisher": (

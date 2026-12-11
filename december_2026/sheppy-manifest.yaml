@@ -1616,7 +1616,7 @@ nodes:
       # carries classes_tracking.yaml (rammp-perception#20) and interfaces v2.3.0 (rammp-perception#30).
       - id: rfdetr_tracking
         kind: docker
-        container:
+        container: &rfdetr_tracking_container
           image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
           runtime: nvidia
           network_mode: host
@@ -1629,17 +1629,28 @@ nodes:
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
           command: [--ros-args, -r, /perception/object_detections:=/perception/object_detections_raw]
-        params:
+        params: &rfdetr_tracking_params
           model: small
           image_topic: /scene_camera/color/image_raw
           frame_stride: 3
           classes_file: /etc/rammp/perception/classes_tracking.yaml
           tracking: false
-        publishes:
+        publishes: &rfdetr_tracking_publishes
           - /perception/object_detections_raw
           - /perception/scene_segmenter/overlay/compressed
-        subscribes:
+        subscribes: &rfdetr_tracking_subscribes
           - /scene_camera/color/image_raw
+      # rfdetr_tracking with rfdetr:0.1.0 (built 2026-12-05) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-scene_segmenter runs (12-11).
+      # Everything else is rfdetr_tracking's (anchors); the other profiles keep the tag.
+      - id: rfdetr_tracking_pinned
+        kind: docker
+        container:
+          <<: *rfdetr_tracking_container
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr@sha256:5c76528cb7bddc6c6e438b91d3efe180432437d2747b6fa7f08813fd93c62186
+        params: *rfdetr_tracking_params
+        publishes: *rfdetr_tracking_publishes
+        subscribes: *rfdetr_tracking_subscribes
       # Same topic and type, no model, no GPU, no camera: empty detections at 10 Hz.
       - id: scene_segmenter_mock
         kind: docker
@@ -1770,7 +1781,7 @@ nodes:
       # flatbot values are not used (profiles/flatbot.yaml).
       - id: odom3d
         kind: docker
-        container:
+        container: &odom3d_container
           image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-e9f72e550a4c4680c68807b2407920719935a79a
           network_mode: host
           ipc: host
@@ -1782,7 +1793,7 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
-        params:
+        params: &odom3d_params
           detections_topic: /perception/object_detections_raw
           depth_topic: /scene_camera/depth/image_raw
           camera_info_topic: /scene_camera/color/camera_info
@@ -1792,16 +1803,27 @@ nodes:
           camera_extrinsic: [0.0]
           depth_slop_s: 0.02           # how far in time a depth frame may be from a detection
           publish_out_of_view: false
-        publishes:
+        publishes: &odom3d_publishes
           - /perception/object_detections
           - /perception/odom3d/markers
           - /perception/table_clear
-        subscribes:
+        subscribes: &odom3d_subscribes
           - /perception/object_detections_raw
           - /scene_camera/depth/image_raw
           - /scene_camera/color/camera_info
           - /tf
           - /tf_static
+      # odom3d with odom3d:sha-e9f72e55 (built 2026-12-07) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-object_tracker runs (12-11).
+      # Everything else is odom3d's (anchors); the other profiles keep the tag.
+      - id: odom3d_pinned
+        kind: docker
+        container:
+          <<: *odom3d_container
+          image: ghcr.io/rammp-org/rammp-perception/odom3d@sha256:241df1dbe580196bf5d487ab573a34fac836950e2f7cda734e9efc77d6c0f668
+        params: *odom3d_params
+        publishes: *odom3d_publishes
+        subscribes: *odom3d_subscribes
       # No mock: on a workstation, scene_segmenter_mock publishes /perception/object_detections itself, so
       # leave this node unselected.
 
@@ -2253,13 +2275,14 @@ nodes:
       # (0_december_2026_demo_launch). rammp-orchestrator has no release yet, so this is the image
       # its CI built for dev 94c6fa7 (rammp-orchestrator#42, 2026-12-10; CI green): it runs go_home's
       # actions with nothing selected, for the touchscreen's Home and gripper buttons. It also drops an
-      # object unseen for ten minutes from the world state (#37), a held one too.
+      # object unseen for ten minutes from the world state (#37), a held one too. By digest: what the
+      # sha-94c6fa7c tag points to, and what `:dev` and snorlax's sheppy-orchestrator run (2026-12-11).
       - id: orchestrator_pinned
         kind: docker
         ros_node_name: rammp_orchestrator
         container:
           <<: *orchestrator_container
-          image: ghcr.io/rammp-org/rammp-orchestrator:sha-94c6fa7c89af112d54927a52707be8211399ec8f
+          image: ghcr.io/rammp-org/rammp-orchestrator@sha256:ed68606479d8b2536ac058b5e5c8d51dd4cc4d52caa521a8ecb0d1adf15604df
         params: *orchestrator_params
         publishes: *orchestrator_publishes
         subscribes: *orchestrator_subscribes

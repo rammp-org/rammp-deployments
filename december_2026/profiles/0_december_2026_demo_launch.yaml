@@ -58,8 +58,8 @@ selections:
   planner: curobo_planner_pinned
   static_tf: static_tf_docker_pinned
   # odom3d tracks rfdetr_tracking's detections; the two run together.
-  scene_segmenter: rfdetr_tracking
-  object_tracker: odom3d
+  scene_segmenter: rfdetr_tracking_pinned
+  object_tracker: odom3d_pinned
   # Detects and tracks only for clients that ask, through /perception/sam3 services.
   sam3: sam3_pinned
   # The UI stack. The UI without the desktop (manifest: rammp_ui_bare_x).

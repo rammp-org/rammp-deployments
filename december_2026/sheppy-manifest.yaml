@@ -89,7 +89,7 @@ nodes:
       # is depth/image_rect_raw (RealSense naming) and there is no points topic.
       - id: oak_d_pro_w_docker
         kind: docker
-        container:
+        container: &oak_scene_container
           # 0.4.0: the driver from our depthai-ros fork (i_rotation, synced + encoded color, and #7: the
           # host-side filters, rotation and Sync below).
           image: ghcr.io/rammp-org/rammp-suite-software/oak:0.5.3
@@ -102,7 +102,7 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
           command: [--ros-args, -r, __node:=scene_camera]
-        params:
+        params: &oak_scene_params
           # Which OAK: the device ID (MxID), as in the robot's oak_d.yaml.
           # Found by discovery, so the camera's address can change (DHCP)
           # without touching this; it must be on a subnet the host is on.
@@ -175,9 +175,19 @@ nodes:
           # outputs leave the camera unencoded, so the flip is ~1 ms here.
           color.i_rotate_on_host: true
           depth.i_rotate_on_host: true
-        publishes:
+        publishes: &oak_scene_publishes
           - /scene_camera/color/image_raw
           - /scene_camera/depth/image_rect_raw
+      # oak_d_pro_w_docker with oak:0.5.3 pinned by digest for the demo launch (0_december_2026_demo_launch): what
+      # the tag points to and what snorlax's scene and wrist OAK containers run (12-11, built 2026-12-05). A tag
+      # can be pushed again, a digest can't; everything else is oak_d_pro_w_docker's. The other profiles keep the tag.
+      - id: oak_d_pro_w_pinned
+        kind: docker
+        container:
+          <<: *oak_scene_container
+          image: ghcr.io/rammp-org/rammp-suite-software/oak@sha256:74a6995ae2e85169ac7388c217bccaf2fa75f2aaf4747f86f23461e60d427ee4
+        params: *oak_scene_params
+        publishes: *oak_scene_publishes
       - id: scene_camera_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /scene_camera/color/image_raw sensor_msgs/msg/Image \"{}\"'"
@@ -337,14 +347,14 @@ nodes:
       # tuning measured 63-83 Mbit/s on a 100 Mbit/s link.
       - id: oak_d_pro_puck_docker
         kind: docker
-        container:
+        container: &oak_puck_container
           <<: *oak_wrist_container
           # `<<:` replaces a nested mapping whole, so the env merges its own anchor.
           environment:
             <<: *oak_wrist_env
             # Kinova's address for the camera behind the Puck (oak_d.yaml).
             DEPTHAI_DEVICE_NAME_LIST: 10.20.0.50
-        params:
+        params: &oak_puck_params
           <<: *oak_wrist_params
           # 10 fps through the Puck: depth is most of the link's load, and the
           # slip ring is 100 Mbit/s half duplex. Color drops with it: synced
@@ -354,9 +364,18 @@ nodes:
           color.i_fps: 10.0
           depth.i_fps: 10.0
           sync.sync_threshold: 50
-        publishes:
+        publishes: &oak_puck_publishes
           - /wrist_camera/color/image_raw
           - /wrist_camera/depth/image_rect_raw
+      # oak_d_pro_puck_docker with oak:0.5.3 pinned by digest for the demo launch, as the scene camera's
+      # oak_d_pro_w_pinned; everything else (the Puck's address, its 10 fps) is oak_d_pro_puck_docker's.
+      - id: oak_d_pro_puck_pinned
+        kind: docker
+        container:
+          <<: *oak_puck_container
+          image: ghcr.io/rammp-org/rammp-suite-software/oak@sha256:74a6995ae2e85169ac7388c217bccaf2fa75f2aaf4747f86f23461e60d427ee4
+        params: *oak_puck_params
+        publishes: *oak_puck_publishes
       # Same topics again. The image's entrypoint already runs the node with
       # /etc/rammp/realsense/d435i.yaml, so the command is only the rename and
       # the framerate lives in `params:`, which sheppy appends as a params file
@@ -472,6 +491,21 @@ nodes:
         publishes:
           - /fisheye_front_left/image_raw/compressed
           - /fisheye_front_left/camera_info
+      # The same, with gmsl:0.5.3 pinned by digest for the demo launch (0_december_2026_demo_launch): what the
+      # tag points to and what snorlax's six fisheye containers run (12-11, built 2026-12-05). A tag can be
+      # pushed again, a digest can't; everything else is tevs_gmsl_docker's. The other profiles keep the tag.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
+          command: [--ros-args, -r, __node:=fisheye_front_left]
+        params:
+          <<: *fisheye_params
+          port: 7
+        publishes:
+          - /fisheye_front_left/image_raw/compressed
+          - /fisheye_front_left/camera_info
       - id: fisheye_front_left_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_front_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
@@ -487,6 +521,19 @@ nodes:
         kind: docker
         container:
           <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_front_right]
+        params:
+          <<: *fisheye_params
+          port: 2
+        publishes:
+          - /fisheye_front_right/image_raw/compressed
+          - /fisheye_front_right/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 2.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
           command: [--ros-args, -r, __node:=fisheye_front_right]
         params:
           <<: *fisheye_params
@@ -516,6 +563,19 @@ nodes:
         publishes:
           - /fisheye_side_left/image_raw/compressed
           - /fisheye_side_left/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 4.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
+          command: [--ros-args, -r, __node:=fisheye_side_left]
+        params:
+          <<: *fisheye_params
+          port: 4
+        publishes:
+          - /fisheye_side_left/image_raw/compressed
+          - /fisheye_side_left/camera_info
       - id: fisheye_side_left_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_side_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
@@ -531,6 +591,19 @@ nodes:
         kind: docker
         container:
           <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_side_right]
+        params:
+          <<: *fisheye_params
+          port: 3
+        publishes:
+          - /fisheye_side_right/image_raw/compressed
+          - /fisheye_side_right/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 3.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
           command: [--ros-args, -r, __node:=fisheye_side_right]
         params:
           <<: *fisheye_params
@@ -560,6 +633,19 @@ nodes:
         publishes:
           - /fisheye_rear_left/image_raw/compressed
           - /fisheye_rear_left/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 5.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
+          command: [--ros-args, -r, __node:=fisheye_rear_left]
+        params:
+          <<: *fisheye_params
+          port: 5
+        publishes:
+          - /fisheye_rear_left/image_raw/compressed
+          - /fisheye_rear_left/camera_info
       - id: fisheye_rear_left_mock
         kind: process
         command: "bash -lc 'source /opt/ros/humble/setup.bash && ros2 topic pub -r 10 /fisheye_rear_left/image_raw/compressed sensor_msgs/msg/CompressedImage \"{}\"'"
@@ -575,6 +661,19 @@ nodes:
         kind: docker
         container:
           <<: *fisheye_container
+          command: [--ros-args, -r, __node:=fisheye_rear_right]
+        params:
+          <<: *fisheye_params
+          port: 1
+        publishes:
+          - /fisheye_rear_right/image_raw/compressed
+          - /fisheye_rear_right/camera_info
+      # As fisheye_front_left's tevs_gmsl_pinned (gmsl:0.5.3 by digest), on port 1.
+      - id: tevs_gmsl_pinned
+        kind: docker
+        container:
+          <<: *fisheye_container
+          image: ghcr.io/rammp-org/rammp-suite-software/gmsl@sha256:c2d3a9487e771d197ff8630e8362a89ce5d37ab895a3742f900d68baa1cffa36
           command: [--ros-args, -r, __node:=fisheye_rear_right]
         params:
           <<: *fisheye_params
@@ -775,7 +874,7 @@ nodes:
         # node rather than the /** wildcard. arbitration_mode is READ-ONLY at
         # launch, so a params file at startup is the only way it can be set.
         ros_node_name: kinova_gen3_node
-        container:
+        container: &kinova_driver_container
           image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
@@ -827,7 +926,7 @@ nodes:
             - --ros-args
             - --params-file
             - /config/robot/arm_presets.yaml
-        params:
+        params: &kinova_driver_params
           arbitration_mode: disabled
           estop_clear_max_age_s: 1.0
           expect_gripper: true
@@ -837,14 +936,14 @@ nodes:
           # open/close_contact_thresholds). The driver refuses a request with a value over this,
           # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
           contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
-        publishes:
+        publishes: &kinova_driver_publishes
           - /joint_states
           - /ee_state
           - /control_status
           - /stream_status
           - /gripper_state
           - /diagnostics
-        subscribes:
+        subscribes: &kinova_driver_subscribes
           - /arm/robot_description
           - /estop
           - /reset
@@ -854,6 +953,18 @@ nodes:
           - /setpoint/pose
           - /setpoint/twist
           - /setpoint/gripper
+      # kinova_gen3_driver with kinova-gen3-ros2:2.3.2 (built 2026-12-10) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-arm runs (12-11). Everything
+      # else is kinova_gen3_driver's (anchors); the other profiles keep the tag.
+      - id: kinova_gen3_driver_pinned
+        kind: docker
+        ros_node_name: kinova_gen3_node
+        container:
+          <<: *kinova_driver_container
+          image: ghcr.io/rammp-org/kinova-gen3-ros2@sha256:b87404e99d34b1f77b6190de5a5fb1fa0d54ebd1370065c174ede30c5544ffb6
+        params: *kinova_driver_params
+        publishes: *kinova_driver_publishes
+        subscribes: *kinova_driver_subscribes
       # The nightly: as above, except the image and the pull.
       - id: kinova_gen3_driver_nightly
         kind: docker
@@ -1016,7 +1127,7 @@ nodes:
       - id: kinova_gen3_panel
         kind: docker
         ros_node_name: arm_panel
-        container:
+        container: &kinova_panel_container
           <<: *arm_panel_container
           image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           volumes:
@@ -1024,6 +1135,17 @@ nodes:
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
+        publishes: *arm_panel_publishes
+        subscribes: *arm_panel_subscribes
+      # kinova_gen3_panel with kinova-gen3-ros2:2.3.2, the arm's image pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-arm_control_panel runs
+      # (12-11). Everything else is kinova_gen3_panel's (anchors); the other profiles keep the tag.
+      - id: kinova_gen3_panel_pinned
+        kind: docker
+        ros_node_name: arm_panel
+        container:
+          <<: *kinova_panel_container
+          image: ghcr.io/rammp-org/kinova-gen3-ros2@sha256:b87404e99d34b1f77b6190de5a5fb1fa0d54ebd1370065c174ede30c5544ffb6
         publishes: *arm_panel_publishes
         subscribes: *arm_panel_subscribes
 
@@ -1049,7 +1171,7 @@ nodes:
       # mount transform stitches the trees.
       - id: kinova_gen3_description
         kind: docker
-        container:
+        container: &kinova_description_container
           image: ghcr.io/rammp-org/kinova-gen3-ros2:2.3.2
           network_mode: host
           ipc: host
@@ -1073,12 +1195,22 @@ nodes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/robots/current:/config/robot:ro
           command: ros2 launch kinova_gen3_description description.launch.py mount_file:=/config/robot/mount.yaml
-        publishes:
+        publishes: &kinova_description_publishes
           - /arm/robot_description
           - /tf
           - /tf_static
-        subscribes:
+        subscribes: &kinova_description_subscribes
           - /joint_states
+      # kinova_gen3_description with kinova-gen3-ros2:2.3.2, the arm's image pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-arm_state_publisher runs
+      # (12-11). Everything else is kinova_gen3_description's (anchors); the other profiles keep the tag.
+      - id: kinova_gen3_description_pinned
+        kind: docker
+        container:
+          <<: *kinova_description_container
+          image: ghcr.io/rammp-org/kinova-gen3-ros2@sha256:b87404e99d34b1f77b6190de5a5fb1fa0d54ebd1370065c174ede30c5544ffb6
+        publishes: *kinova_description_publishes
+        subscribes: *kinova_description_subscribes
       # The nightly: as above, except the image and the pull.
       - id: kinova_gen3_description_nightly
         kind: docker
@@ -1123,7 +1255,7 @@ nodes:
       # stays here is what a calibration measures.
       - id: static_tf_docker
         kind: docker
-        container:
+        container: &static_tf_container
           image: ghcr.io/rammp-org/rammp-tools/static_tf:0.3.3
           network_mode: host
           ipc: host
@@ -1139,8 +1271,17 @@ nodes:
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/robots/current:/config/robot:ro
-        publishes:
+        publishes: &static_tf_publishes
           - /tf_static
+      # static_tf_docker with static_tf:0.3.3 (built 2026-12-05) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-static_tf runs (12-11).
+      # Everything else is static_tf_docker's (anchors); the other profiles keep the tag.
+      - id: static_tf_docker_pinned
+        kind: docker
+        container:
+          <<: *static_tf_container
+          image: ghcr.io/rammp-org/rammp-tools/static_tf@sha256:949a64af754bc2e6602f302c78a5df60d20306ca53a689973b4ec54382804f00
+        publishes: *static_tf_publishes
       # Wiring-only: rammp-base is arm64-only, so a workstation profile selects this.
       - id: static_tf_mock
         kind: process
@@ -1170,7 +1311,7 @@ nodes:
       - id: curobo_planner
         kind: docker
         ros_node_name: rammp_curobo
-        container:
+        container: &curobo_planner_container
           # 2.2.0: plans PlanToPose.preferred_joints and PlanToJoints.hold, which
           # kinova-gen3-ros2 2.2.0 and later send, and takes an optional seed_traj
           # (2.2.0; empty plans as 2.1.0 did). Its Cyclone config is 2.0.2's (the fleet's,
@@ -1196,7 +1337,7 @@ nodes:
             - ./config/robots/current:/config/robot:ro
           command:
             - /opt/rammp_curobo/rammp_curobo_ros/lib/rammp_curobo_ros/planner_node
-        params:
+        params: &curobo_planner_params
           # Every robot carries curobo/ (its planner.yaml, robot.yaml,
           # world.yaml); nothing is read from the image. `world` must stay "":
           # a non-empty one replaces the world the config names.
@@ -1206,8 +1347,20 @@ nodes:
         # /rammp_curobo/plan_to_joints ACTIONS, which the schema has no way to
         # declare. The one topic is the arm's model, read once at startup.
         publishes: []
-        subscribes:
+        subscribes: &curobo_planner_subscribes
           - /arm/robot_description
+      # curobo_planner with rammp-curobo:2.2.0 (built 2026-12-10) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-planner runs (12-11).
+      # Everything else is curobo_planner's (anchors); the other profiles keep the tag.
+      - id: curobo_planner_pinned
+        kind: docker
+        ros_node_name: rammp_curobo
+        container:
+          <<: *curobo_planner_container
+          image: ghcr.io/rammp-org/rammp-curobo@sha256:4de2cc56c2bcfb7a05b722131db22b744cc45c1592dec1f8f1c60834fc8db140
+        params: *curobo_planner_params
+        publishes: []
+        subscribes: *curobo_planner_subscribes
       # The nightly: as above, except the image and the pull.
       - id: curobo_planner_nightly
         kind: docker
@@ -1463,7 +1616,7 @@ nodes:
       # carries classes_tracking.yaml (rammp-perception#20) and interfaces v2.3.0 (rammp-perception#30).
       - id: rfdetr_tracking
         kind: docker
-        container:
+        container: &rfdetr_tracking_container
           image: ghcr.io/rammp-org/rammp-perception/rfdetr:0.1.0
           runtime: nvidia
           network_mode: host
@@ -1476,17 +1629,28 @@ nodes:
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
           command: [--ros-args, -r, /perception/object_detections:=/perception/object_detections_raw]
-        params:
+        params: &rfdetr_tracking_params
           model: small
           image_topic: /scene_camera/color/image_raw
           frame_stride: 3
           classes_file: /etc/rammp/perception/classes_tracking.yaml
           tracking: false
-        publishes:
+        publishes: &rfdetr_tracking_publishes
           - /perception/object_detections_raw
           - /perception/scene_segmenter/overlay/compressed
-        subscribes:
+        subscribes: &rfdetr_tracking_subscribes
           - /scene_camera/color/image_raw
+      # rfdetr_tracking with rfdetr:0.1.0 (built 2026-12-05) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-scene_segmenter runs (12-11).
+      # Everything else is rfdetr_tracking's (anchors); the other profiles keep the tag.
+      - id: rfdetr_tracking_pinned
+        kind: docker
+        container:
+          <<: *rfdetr_tracking_container
+          image: ghcr.io/rammp-org/rammp-perception/rfdetr@sha256:5c76528cb7bddc6c6e438b91d3efe180432437d2747b6fa7f08813fd93c62186
+        params: *rfdetr_tracking_params
+        publishes: *rfdetr_tracking_publishes
+        subscribes: *rfdetr_tracking_subscribes
       # Same topic and type, no model, no GPU, no camera: empty detections at 10 Hz.
       - id: scene_segmenter_mock
         kind: docker
@@ -1524,7 +1688,7 @@ nodes:
       # PyTorch, slower with the same output.
       - id: sam3_docker
         kind: docker
-        container:
+        container: &sam3_container
           image: ghcr.io/rammp-org/rammp-perception/sam3:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           runtime: nvidia
           network_mode: host
@@ -1537,7 +1701,7 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
-        params:
+        params: &sam3_params
           # Tracking at 5 Hz takes ~22% of the GPU instead of ~60% uncapped (~13 Hz on snorlax, ~48% at
           # ~12 Hz on abra), leaving it to the rest of the chair (#106). A capped step tracks the
           # first frame after it is due (rammp-perception#8, #17): ~110 ms camera to result, not ~270 ms.
@@ -1546,11 +1710,36 @@ nodes:
           # or whose stop is lost cannot leave SAM3 tracking on the GPU until a restart. The only tracking
           # client, fridge_peering_mode, asks for a 10 s lease (track_lease_s) and renews it every 2 s.
           lease_enabled: true
-        publishes:
+        publishes: &sam3_publishes
           - /perception/sam3/object_detections
           - /perception/sam3/status
-        subscribes:
+        subscribes: &sam3_subscribes
           - /scene_camera/color/image_raw
+      # sam3_docker's image pinned by digest for the demo launch (0_december_2026_demo_launch): what the
+      # sha-5f12d6a tag pointed to when gen_1_5 ran it (built 2026-12-05; snorlax's sheppy-sam3, 12-11). A tag
+      # can be pushed again, a digest can't; everything else is sam3_docker's.
+      - id: sam3_pinned
+        kind: docker
+        container:
+          <<: *sam3_container
+          image: ghcr.io/rammp-org/rammp-perception/sam3@sha256:38482021fe392ac010503c85badf2b282eb842d60161b9903f953567c7a0f95e
+        params: *sam3_params
+        publishes: *sam3_publishes
+        subscribes: *sam3_subscribes
+      # perception dev's newest SAM3, for the demo launch's dev profile (0_december_2026_demo_launch_dev): the
+      # `dev` tag, pulled when it moves. On 2026-12-11 it is the sha-50a899d build (sha256:310030a4...), dev
+      # after rammp-perception#40: a camera is subscribed only while a request or session needs it, dropped
+      # after image_idle_s (default 10 s); idle CPU 5.4% -> 0.3% on abra. Not yet run on snorlax. Everything
+      # else is sam3_docker's.
+      - id: sam3_dev
+        kind: docker
+        container:
+          <<: *sam3_container
+          image: ghcr.io/rammp-org/rammp-perception/sam3:dev
+          pull_policy: prefer_latest
+        params: *sam3_params
+        publishes: *sam3_publishes
+        subscribes: *sam3_subscribes
       # No mock, as for the planner: SAM3 is reached through services, and a mock would have to
       # implement them to be worth anything. Leave this node unselected on a workstation.
 
@@ -1592,7 +1781,7 @@ nodes:
       # flatbot values are not used (profiles/flatbot.yaml).
       - id: odom3d
         kind: docker
-        container:
+        container: &odom3d_container
           image: ghcr.io/rammp-org/rammp-perception/odom3d:sha-e9f72e550a4c4680c68807b2407920719935a79a
           network_mode: host
           ipc: host
@@ -1604,7 +1793,7 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
-        params:
+        params: &odom3d_params
           detections_topic: /perception/object_detections_raw
           depth_topic: /scene_camera/depth/image_raw
           camera_info_topic: /scene_camera/color/camera_info
@@ -1614,16 +1803,27 @@ nodes:
           camera_extrinsic: [0.0]
           depth_slop_s: 0.02           # how far in time a depth frame may be from a detection
           publish_out_of_view: false
-        publishes:
+        publishes: &odom3d_publishes
           - /perception/object_detections
           - /perception/odom3d/markers
           - /perception/table_clear
-        subscribes:
+        subscribes: &odom3d_subscribes
           - /perception/object_detections_raw
           - /scene_camera/depth/image_raw
           - /scene_camera/color/camera_info
           - /tf
           - /tf_static
+      # odom3d with odom3d:sha-e9f72e55 (built 2026-12-07) pinned by digest for the demo launch
+      # (0_december_2026_demo_launch): what the tag points to and what snorlax's sheppy-object_tracker runs (12-11).
+      # Everything else is odom3d's (anchors); the other profiles keep the tag.
+      - id: odom3d_pinned
+        kind: docker
+        container:
+          <<: *odom3d_container
+          image: ghcr.io/rammp-org/rammp-perception/odom3d@sha256:241df1dbe580196bf5d487ab573a34fac836950e2f7cda734e9efc77d6c0f668
+        params: *odom3d_params
+        publishes: *odom3d_publishes
+        subscribes: *odom3d_subscribes
       # No mock: on a workstation, scene_segmenter_mock publishes /perception/object_detections itself, so
       # leave this node unselected.
 
@@ -2075,13 +2275,14 @@ nodes:
       # (0_december_2026_demo_launch). rammp-orchestrator has no release yet, so this is the image
       # its CI built for dev 94c6fa7 (rammp-orchestrator#42, 2026-12-10; CI green): it runs go_home's
       # actions with nothing selected, for the touchscreen's Home and gripper buttons. It also drops an
-      # object unseen for ten minutes from the world state (#37), a held one too.
+      # object unseen for ten minutes from the world state (#37), a held one too. By digest: what the
+      # sha-94c6fa7c tag points to, and what `:dev` and snorlax's sheppy-orchestrator run (2026-12-11).
       - id: orchestrator_pinned
         kind: docker
         ros_node_name: rammp_orchestrator
         container:
           <<: *orchestrator_container
-          image: ghcr.io/rammp-org/rammp-orchestrator:sha-94c6fa7c89af112d54927a52707be8211399ec8f
+          image: ghcr.io/rammp-org/rammp-orchestrator@sha256:ed68606479d8b2536ac058b5e5c8d51dd4cc4d52caa521a8ecb0d1adf15604df
         params: *orchestrator_params
         publishes: *orchestrator_publishes
         subscribes: *orchestrator_subscribes
@@ -2177,6 +2378,18 @@ nodes:
         params: *feeding_params
         subscribes: *feeding_subscribes
         publishes: *feeding_publishes
+      # rammp_feeding_latest pinned by digest for the demo launch (0_december_2026_demo_launch): what `:latest`
+      # pointed to on 2026-12-11, the 0.8.79 release (built 06:27Z). Everything else is rammp_feeding_latest's
+      # (anchors); its dev profile keeps rammp_feeding_latest.
+      - id: rammp_feeding_pinned
+        kind: docker
+        container:
+          <<: *feeding_container
+          image: ghcr.io/rammp-org/rammp-feeding@sha256:f6c3ca37c09445efe695e4cf8d5d1d6f1d3ba0bd36205bfef1ee278a62bae5b0
+          pull_policy: prefer_latest
+        params: *feeding_params
+        publishes: *feeding_publishes
+        subscribes: *feeding_subscribes
       # The same engine on an image built on this machine from a local checkout of rammp-feeding
       # (`docker build -t ghcr.io/rammp-org/rammp-feeding:local .` there), never pulled. For demo_launch_local.
       - id: rammp_feeding_local
@@ -2302,6 +2515,18 @@ nodes:
         params: *drinking_params
         subscribes: *drinking_subscribes
         publishes: *drinking_publishes
+      # rammp_drinking_latest pinned by digest for the demo launch (0_december_2026_demo_launch): what `:latest`
+      # pointed to on 2026-12-11, the 0.2.52 release (built 06:24Z). Everything else is rammp_drinking_latest's
+      # (anchors); its dev profile keeps rammp_drinking_latest.
+      - id: rammp_drinking_pinned
+        kind: docker
+        container:
+          <<: *drinking_container
+          image: ghcr.io/rammp-org/rammp-drinking@sha256:dd16e22490002b23ba36c84a4fa68d85d6e4c507ecd1ddd506286fb3a12c1a0f
+          pull_policy: prefer_latest
+        params: *drinking_params
+        publishes: *drinking_publishes
+        subscribes: *drinking_subscribes
       # The same engine on an image built on this machine from a local checkout of rammp-drinking
       # (`docker build -t ghcr.io/rammp-org/rammp-drinking:local .` there), never pulled. For demo_launch_local.
       - id: rammp_drinking_local
@@ -3236,6 +3461,20 @@ nodes:
         params: *box_opening_params
         publishes: *box_opening_publishes
         subscribes: *box_opening_subscribes
+      # box_opening pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5c3c4129 (#241, the
+      # joystick carry's process ends before the run goes on; with #223's wrist line-up and table guide, #207's
+      # joystick carry), the build gen_1_5 ran on 12-10 (box_opening:local there). Not #239 (TensorRT for its model):
+      # that build is not robot-tested yet.
+      - id: box_opening_pinned
+        tier: experimental
+        kind: docker
+        ros_node_name: box_opening
+        container:
+          <<: *box_opening_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/box_opening@sha256:609cfef053a67b905aac469a53e86a46dbff3edd274d9cc3e3d063879143b1d4
+        params: *box_opening_params
+        publishes: *box_opening_publishes
+        subscribes: *box_opening_subscribes
       - id: box_opening_mock
         kind: docker
         container:
@@ -3429,6 +3668,19 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /scene_camera/depth/camera_info
           - /perception/object_detections
+      # button_press_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z). Everything else is button_press_dev's
+      # (anchors); its dev profile keeps button_press_dev.
+      - id: button_press_pinned
+        kind: docker
+        ros_node_name: button_press
+        container:
+          <<: *button_press_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/button_press@sha256:3773937989a9728aaf782609846fd2f6d2942c34c53024507250dd392b976526
+          pull_policy: prefer_latest
+        params: *button_press_params
+        publishes: *button_press_publishes
+        subscribes: *button_press_subscribes
       # button_press_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=button_press TAG=local` there), never pulled. For demo_launch_local.
       - id: button_press_local
@@ -3639,6 +3891,19 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/table_clear
+      # grab_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
+      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels). Everything else is
+      # grab_container_dev's (anchors); its dev profile keeps grab_container_dev.
+      - id: grab_container_pinned
+        kind: docker
+        ros_node_name: grab_container
+        container:
+          <<: *grab_container_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/grab_container@sha256:9cc807c7e731c7c215e38ed591f1b5fdfa823e4f609b3408579e0966ecb80121
+          pull_policy: prefer_latest
+        params: *grab_container_params
+        publishes: *grab_container_publishes
+        subscribes: *grab_container_subscribes
       # grab_container_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=grab_container TAG=local` there), never pulled. For demo_launch_local.
       - id: grab_container_local
@@ -3830,6 +4095,19 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/object_detections_3d
+      # microwave_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev a674ee4f
+      # (`sha-a674ee4f...`, what `:dev` pointed to on 2026-12-11; with #254's labels and #258). Everything else is
+      # microwave_dev's (anchors); its dev profile keeps microwave_dev.
+      - id: microwave_pinned
+        kind: docker
+        ros_node_name: microwave
+        container:
+          <<: *microwave_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave@sha256:cbf841f3db7fbcb97f575ad4ec73f3b91c9804aa5d58dfdd83dfe261ae5dc394
+          pull_policy: prefer_latest
+        params: *microwave_params
+        publishes: *microwave_publishes
+        subscribes: *microwave_subscribes
       # microwave_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=microwave TAG=local` there), never pulled. For demo_launch_local.
       - id: microwave_local
@@ -4090,6 +4368,19 @@ nodes:
           # the manual place (engines #209): its streamed lowering, and the chair reversing out
           - /stream_status
           - /base/odom
+      # microwave_place_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev a674ee4f
+      # (`sha-a674ee4f...`, what `:dev` pointed to on 2026-12-11; with #254's labels and #258). Everything else is
+      # microwave_place_dev's (anchors); its dev profile keeps microwave_place_dev.
+      - id: microwave_place_pinned
+        kind: docker
+        ros_node_name: microwave_place
+        container:
+          <<: *microwave_place_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_place@sha256:f5c07d44d9d7786ad2f40a422b9a314615c1082891e9506bd2cbcf3cf7a830e0
+          pull_policy: prefer_latest
+        params: *microwave_place_params
+        publishes: *microwave_place_publishes
+        subscribes: *microwave_place_subscribes
       # microwave_place_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=microwave_place TAG=local` there), never pulled. For demo_launch_local.
       - id: microwave_place_local
@@ -4425,6 +4716,19 @@ nodes:
           - /go_to_joint_config/_action/status
           - /go_to_joint_configs/_action/status
           - /microwave_grab/status
+      # microwave_grab_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
+      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels); both its buttons (Grab, Manual Grab).
+      # Everything else is microwave_grab_dev's (anchors); its dev profile keeps microwave_grab_dev.
+      - id: microwave_grab_pinned
+        kind: docker
+        ros_node_name: microwave_grab
+        container:
+          <<: *microwave_grab_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab@sha256:eff8f2c1dca511bd5496ec214264057308c0f615251516fdc463ac4b4100fb30
+          pull_policy: prefer_latest
+        params: *microwave_grab_params
+        publishes: *microwave_grab_publishes
+        subscribes: *microwave_grab_subscribes
       # microwave_grab_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=microwave_grab TAG=local` there), never pulled. For demo_launch_local.
       - id: microwave_grab_local
@@ -4781,6 +5085,19 @@ nodes:
           - /perception/object_detections_raw
           # the table line-up (ui_line_up, engines #237): odom3d's tracked table, during that action only
           - /perception/object_detections
+      # place_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
+      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels); Place Container and Manual Place.
+      # Everything else is place_container_dev's (anchors); its dev profile keeps place_container_dev.
+      - id: place_container_pinned
+        kind: docker
+        ros_node_name: place_container
+        container:
+          <<: *place_container_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:f03be08ac5f09bc69da82a0a33faaea99cd448e8a15edd4f700bcde8ed026dba
+          pull_policy: prefer_latest
+        params: *place_container_params
+        publishes: *place_container_publishes
+        subscribes: *place_container_subscribes
       # place_container_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
       - id: place_container_local
@@ -4877,6 +5194,19 @@ nodes:
           - /scene_camera/color/image_raw
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
+      # place_mug_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
+      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels), place_container's image as
+      # place_container_pinned. Everything else is place_mug_dev's (anchors); its dev profile keeps place_mug_dev.
+      - id: place_mug_pinned
+        kind: docker
+        ros_node_name: place_mug
+        container:
+          <<: *place_mug_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:f03be08ac5f09bc69da82a0a33faaea99cd448e8a15edd4f700bcde8ed026dba
+          pull_policy: prefer_latest
+        params: *place_mug_params
+        publishes: *place_mug_publishes
+        subscribes: *place_mug_subscribes
       # place_mug_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=place_container TAG=local` there), never pulled. For demo_launch_local.
       - id: place_mug_local
@@ -4993,6 +5323,19 @@ nodes:
           ui_bridge_node_name: ui_bridge_node
         publishes: &go_home_publishes [/go_home/status]
         subscribes: &go_home_subscribes []
+      # go_home_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
+      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z). Everything else is go_home_dev's
+      # (anchors); its dev profile keeps go_home_dev.
+      - id: go_home_pinned
+        kind: docker
+        ros_node_name: go_home
+        container:
+          <<: *go_home_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/go_home@sha256:5f7034011505cdb5e9751bd770fd923f3adb17e078fe24502d4942baf8f49662
+          pull_policy: prefer_latest
+        params: *go_home_params
+        publishes: *go_home_publishes
+        subscribes: *go_home_subscribes
       # go_home_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=go_home TAG=local` there), never pulled. For demo_launch_local.
       - id: go_home_local
@@ -5157,21 +5500,18 @@ nodes:
     select: single
     alternatives:
       # Transcribed from rammp-kitchen-capability-engines' capabilities/fridge_peering_mode/rammp-alternative.yaml
-      # at the branch fridge_pick_and_place, 49bec887 (not on engines dev yet), diverging as the fridge node
-      # above says. Two more differences: wrist_depth_topic is the OAK's /wrist_camera/depth/image_rect_raw (the
-      # fragment's /wrist_camera/aligned_depth_to_color/image_raw is not published on these robots), and
-      # use_orchestrator is declared.
+      # at engines dev d166db47 (#212: shelf view, cuRobo move-out, direct brim/can streaming, the cavity shadow
+      # model), whose params are the node's own defaults. Differences: use_orchestrator is declared, and both
+      # depth topics are the OAKs' image_rect_raw (the fragment's /scene_camera/depth/image_raw and
+      # /wrist_camera/aligned_depth_to_color/image_raw are not published on these robots).
       #
-      # LOCAL BUILD, as fridge_real: engines dev's `:dev` image is an older fridge_peering_mode with other
-      # actions and parameters, so neither alternative here pulls. Build it on the robot from that branch with
-      # engines dev merged in (the branch's own Dockerfile pins an older rammp-base):
-      #   docker build --network host -f capabilities/fridge_peering_mode/Dockerfile -t <this image> .
-      # Both alternatives move to `:dev` once the branch lands on engines dev.
+      # Three alternatives, one container and one set of params (anchors): the demo launch pins the image by
+      # digest (fridge_peering_mode_pinned), its dev profile runs engines dev's `:dev`
+      # (fridge_peering_mode_dev), and demo_launch_local and the gen_1_5 profiles a build made on the robot
+      # (fridge_peering_mode_local, never pulled: `make build CAP=fridge_peering_mode TAG=local`).
       #
       # Needs arm, arm_state_publisher, planner, static_tf, both cameras, scene_segmenter, object_tracker
-      # (odom3d: the fridge's 3D box), sam3 (take_out) and the base's MIB (the joystick). No node here publishes
-      # the plane detector's `fridge_frame`: without it `peer` gets in front of the fridge from the odom3d box,
-      # then searches instead of following the back wall.
+      # (odom3d: the fridge's 3D box), sam3 (take_out) and the base's MIB (the joystick).
       #
       # The base: `peer` with teleop (a dry run too) and every executing action take the wheelchair base to
       # SHARED, so the joystick moves the camera and the chair stays still, and release it to IDLE afterwards:
@@ -5179,15 +5519,11 @@ nodes:
       #
       # Run ONE fridge_peering_mode node: two on the same DDS domain both take every goal. allow_execute is
       # false by default: every goal is a dry run until it is flipped in the TUI (`p`), with someone on the
-      # e-stop (teleop has no deadman). Send a goal as the fridge node shows, to
-      # /fridge_peering_mode/execute_action with engine_id fridge_peering_mode, action_id peer or take_out.
-      #
-      # In gen_1_5_full and 0_december_2026_demo_launch, dry at launch (allow_execute false): not yet
-      # run on an arm.
+      # e-stop (teleop has no deadman).
       - id: fridge_peering_mode_local
         kind: docker
         ros_node_name: fridge_peering_mode
-        container:
+        container: &fridge_peering_mode_container
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode:local
           pull_policy: never
           runtime: nvidia
@@ -5203,7 +5539,7 @@ nodes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-        params:
+        params: &fridge_peering_mode_params
           # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
           # with the orchestrator and waits for it.
           use_orchestrator: true
@@ -5259,132 +5595,235 @@ nodes:
           "arm.close_stream_wait_s": 1.0
           "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
           "arm.mock_urdf": ""
-          # this capability (fridge_peering_mode/node.py PARAMS)
+          # this capability (fridge_peering_mode/node.py PARAMS: the comments there say what each is)
           allow_execute: false
           base_shared: true
           base_shared_required: true
           base_owner_id: "fridge_peering_mode"
           base_enter_timeout_s: 3.0
           base_status_timeout_s: 1.5
+          base_hand_back_timeout_s: 5.0
           base_profile: 0
-          rate_hz: 50.0
-          stream_timeout_s: 0.2
           base_frame: "arm_mount"
-          fridge_frame: "fridge_frame"
-          verify_fridge_z: true
           driver_ee_frame: "arm_end_effector_link"
-          ee_link: "arm_tool_frame"
+          camera_frame: "wrist_camera_color_optical_frame"
           static_tf_timeout_s: 5.0
-          optical_axis: "+z"
-          roll_reference_ee_axis: "+x"
-          roll_reference_fridge_axis: "+x"
-          roll_deg: 180.0
           up_frame: "arm_mount"
           up_axis: "+z"
-          fridge_tf_wait_s: 5.0
-          standoff_distance: 0.4
-          offset_x: 0.0
-          offset_y: 0.0
-          search_when_no_fridge: true
-          search_range_m: 0.15
+          scene_forward_axis: "+x"
           front_detections_topic: "/perception/object_detections"
           front_class: "fridge"
           front_min_score: 0.3
           front_normal: "robot_forward"
           front_offset_m: 0.0
+          front_lateral_offset_m: 0.0
+          front_fixed: false
+          front_fixed_origin_m: [0.0, 0.0, 0.0]
+          front_fixed_size_m: [0.0, 0.0]
           front_frame: "fridge_front_frame"
           front_tf_hz: 10.0
           front_max_age_s: 5.0
-          scene_homing: true
-          scene_source: "auto"
-          scene_front_standoff_m: 0.05
-          scene_front_height_offsets_m: [0.0, 0.1, 0.2, -0.1]
-          scene_front_standoffs_m: [0.05, 0.1, 0.2]
-          scene_box_point: [0.75, 0.5]
-          scene_detections_topic: "/perception/object_detections"
-          scene_depth_topic: "/scene_camera/depth/image_rect_raw"
+          front_hold_frames: 5
+          front_hold_wait_s: 3.0
+          front_source: "sam3_checked"
+          scene_color_topic: "/scene_camera/color/image_raw"
+          scene_depth_topic: "/scene_camera/depth/image_rect_raw"  # the OAK's (the fragment's image_raw is not published here)
           scene_camera_info_topic: "/scene_camera/color/camera_info"
-          scene_class: "fridge"
-          scene_min_score: 0.5
-          scene_window_frac: 0.1
-          scene_depth_percentile: 50.0
-          scene_depth_range_m: [0.3, 3.0]
-          scene_min_samples: 30
-          scene_frames: 5
-          scene_wait_s: 3.0
-          scene_standoff_m: 0.4
-          scene_approach: "robot_forward"
-          scene_forward_axis: "+x"
+          front_fridge_prompt: "refrigerator"
+          front_door_prompt: "refrigerator door"
+          front_interior_prompt: "refrigerator interior"
+          front_door_face_ahead_m: 0.0505
+          front_check_plane_ahead_m: 0.055
+          front_check_frames: 3
+          front_check_yaw_deg: 25.0
+          front_max_disagreement_m: 0.15
+          front_max_lateral_disagreement_m: 0.15
+          front_live_confirm: true
+          fridge_width_m: 0.4477
+          fridge_height_m: 0.8262
+          sam3_service: "/perception/sam3/detect"
+          wrist_color_topic: "/wrist_camera/color/image_raw"
+          wrist_depth_topic: "/wrist_camera/depth/image_rect_raw"  # the OAK's (aligned_depth_to_color is not published here)
+          wrist_camera_info_topic: "/wrist_camera/color/camera_info"
+          ui_overlay_hz: 24.0
+          ui_overlay_aspect: 1.0
+          ui_overlay_height_px: 720
+          feed_draw_worker: true
+          feed_scan_sparkles: true
+          item_prompts: ["food container", "cup", "mug", "can"]
+          item_prompt_classes: ["food container", "cup", "cup", "can"]
+          scan_depth_frames: 3
+          item_sam3_threshold: 0.4
+          item_mask_erode_px: 2
+          item_depth_range_m: [0.1, 2.2]
+          item_min_depth_m: 0.0
+          item_outside_margin_m: 0.05
+          item_merge_m: 0.05
+          item_can_diameter_m: 0.066
+          item_can_min_height_m: 0.115
+          row_gap_m: 0.08
+          scan_mode: "lookat"
+          lookat_target: "front"
+          lookat_ahead_offset_m: 0.0
+          lookat_max_shift_m: 0.1
+          lookat_speed: 0.9
+          lookat_joint_speed_rad_s: 0.75
+          curobo_speed_scale: 0.65
+          lookat_max_joint_deg: 90.0
+          lookat_home_tol_deg: 3.0
+          lookat_backoff_m: 0.1
+          lookat_level: true
+          lookat_cache: true
+          lookat_early: false
+          lookat_cache_tol_m: 0.01
+          lookat_cache_tol_deg: 2.0
+          grab_execute: true
+          scan_overview_standoffs_m: [0.45, 0.5, 0.55, 0.6]
+          scan_overview_span_m: 0.5
+          scan_overview_inset_m: 0.05
+          scan_overview_down: 0.5
+          scan_heights: [0.3, 0.7]
+          scan_across: 0.6
+          scan_standoffs_m: [0.1, 0.2]
+          scan_height_offsets_m: [0.0, 0.1, -0.1]
+          scan_settle_s: 0.3
+          row_views: "pan"
+          pan_max_zoom: 2.0
+          pan_margin: 0.05
+          pan_live: true
+          feed_live_max_age_s: 1.0
+          pan_twitch: true
+          pan_twitch_max_deg: 4.0
+          pan_twitch_speed: 30.0
+          view_standoffs_m: [0.2, 0.45]
+          view_margin_m: 0.03
+          grab_standoff_m: 0.36
+          home_preset: "home"
+          home_joints_rad: [0.4711, -2.0048, 3.1208, -2.1846, 0.0614, -1.1793, 1.2785]
+          home_tol_deg: 2.0
+          home_at_start: true
+          lookat_seed_joints_rad: [0.5271, -1.9565, 3.2638, -2.1817, -0.0855, -1.2287, 1.494]
+          redetect: true
+          redetect_match_m: 0.06
+          joystick_topic: "/rammp/joystick/xy_twist"
+          joystick_timeout_s: 0.25
+          flick_fire: 0.5
+          flick_rearm: 0.2
+          exit_hold_s: 1.5
+          centred_max: 0.05
+          centred_s: 0.5
+          progress_period_s: 5.0
           unwind_limits: true
           unwind_extra_rad: 0.05
           unwind_max_rad: 0.25
-          sam3_service: "/perception/sam3/detect"
-          wrist_color_topic: "/wrist_camera/color/image_raw"
-          wrist_depth_topic: "/wrist_camera/depth/image_rect_raw"
-          wrist_camera_info_topic: "/wrist_camera/color/camera_info"
-          take_sam3_threshold: 0.4
-          take_mask_erode_px: 2
-          take_depth_range_m: [0.1, 1.2]
-          take_frames: 3
-          take_agree_m: 0.02
-          take_timeout_s: 20.0
-          fridge_depth_m: 0.45
-          corridor_clearance_m: 0.05
-          corridor_back_m: 0.15
-          take_fridge_tf_wait_s: 1.0
-          take_fridge_plane_max_age_s: 300.0
-          grasp_depth_m: 0.03
-          grasp_up_m: 0.0
-          pregrasp_m: 0.12
-          lift_m: 0.02
-          take_speed: 0.06
-          take_max_reach_m: 0.6
-          take_guard_margin_deg: 3.0
-          grip_open: 0.0
-          grip_force: 0.5
-          grip_empty_above: 0.97
-          grip_max_width_m: 0.085
-          twist_frame: "arm_mount"
-          max_speed: 0.08
-          kp_lin: 2.0
-          kp_ang: 2.0
-          max_lin: 0.12
-          max_ang: 0.4
-          max_lead_m: 0.05
-          lead_slowdown_m: 0.02
-          u_limits: [-0.35, 0.35]
-          v_limits: [-0.3, 0.3]
-          standoff_limits: [0.08, 0.45]
-          follow_mode: "continuous"
-          follow_settle_s: 0.5
-          follow_stale_s: 2.0
-          follow_w0: 2.0
-          follow_max_rate_deg_s: 4.0
-          follow_max_shift_rate: 0.02
-          follow_deadband_deg: 1.0
-          follow_deadband_m: 0.005
-          follow_max_tilt_deg: 15.0
-          follow_max_shift_m: 0.05
-          follow_max_step_deg: 5.0
-          follow_max_step_m: 0.03
-          joystick_topic: "/rammp/joystick/xy_twist"
-          stick_signs: [-1.0, 1.0]
-          deadzone: 0.0
-          expo: 2.0
-          joystick_timeout_s: 0.25
-          fridge_tf_timeout_s: 1.0
-          ee_state_timeout_s: 0.2
-        publishes:
+          obstacles: true
+          obstacle_body_depth_m: 0.3683
+          obstacle_wall_m: 0.04
+          obstacle_cabinet_gap_m: 0.0318
+          obstacle_cabinet_wall_m: 0.0476
+          obstacle_cabinet_top_m: 0.06
+          obstacle_cabinet_front_m: 0.0545
+          door_hinge_side: "left"
+          door_open_deg: 180.0
+          approach_direct: true
+          cavity_shadow: false
+          cavity_shadow_hz: 5.0
+          cavity_shadow_dir: "/tmp/fpm_cavity"
+          model_shelves: false
+          model_door: false
+          arm_left_wall_y_m: 0.30
+          door_width_m: 0.4477
+          door_depth_m: 0.10668
+          door_slab_m: 0.0445
+          door_pin_behind_face_m: 0.019
+          approach_enabled: true
+          approach_chair: true
+          approach_speed_mps: 0.18
+          approach_accel_mps2: 0.3
+          approach_deadzone: 0.15
+          approach_start_out_m: 0.15
+          approach_pregrasp_m: 0.1
+          approach_height_offset_m: 0.0
+          approach_grab_ready_m: 0.03
+          approach_clear_m: 0.08
+          approach_reach_handoff_m: 0.6
+          approach_reach_max_m: 0.68
+          approach_blend_m: 0.05
+          approach_base_speed_mps: 0.15
+          approach_base_accel_mps2: 0.08
+          approach_drive_limits: false
+          approach_auto_grab: true
+          approach_grab_range_m: 0.08
+          approach_base_max_m: 1.20
+          approach_trim_margin_m: 0.03
+          approach_chair_margin_m: 0.08
+          approach_chair_boxes_m: [-0.97, 0.09, -0.64, 0.06, -0.51, 1.1, 0.09, 0.27, -0.64, -0.04, -0.51, -0.33, 0.09, 0.27, -0.64, -0.17, -0.52, 0.41]
+          approach_max_yaw_deg: 15.0
+          approach_track_stop_m: 0.03
+          approach_force_stop_n: 12.0
+          approach_max_joint_turn_deg: 120.0
+          approach_corridor_clear_m: 0.02
+          approach_exit_speed_mps: 0.10
+          approach_retreat_clear_m: 0.1
+          carry_speed_mps: 0.20
+          carry_speed_cup_mps: 0.16
+          carry_accel_mps2: 0.35
+          approach_forearm_box_m: [-0.327, -0.0175, 0.388, 0.37, 0.09, 0.08]
+          approach_forearm_goal_min_m: 0.045
+          approach_route_fast_mps: 0.18
+          approach_route_fast_joint_rad_s: 0.75
+          approach_base_frame: "base_link"
+          approach_odom_topic: "/base/odom"
+          grab_mode: grasp
+          grab_reach_min_m: 0.7
+          grab_reach_max_m: 1.15
+          grab_can_depth_m: 0.045
+          grab_can_lateral_m: 0.0
+          grab_can_scene_offset_m: [0.0, -0.023, -0.021]
+          grab_min_raise_m: 0.01
+          grab_raise_m: 0.01
+          grab_palm_contact_n: 7.5
+          grab_headroom_margin_m: 0.01
+          grab_shelf_thickness_m: 0.02
+          grab_curobo_shelf_clear_m: 0.02
+          grab_brim_height_m: 0.060
+          grab_brim_tol_m: 0.04
+          grab_container_depth_m: -0.025
+          grab_container_pitch_deg: 20.0
+          grab_container_grip_open: 0.5
+          grab_container_reach_in_m: 0.3
+          grab_container_lift_m: 0.02
+          grab_container_clear_min_m: 0.005
+          grab_container_empty_grip: 0.995
+          grab_pre_j2_max_deg: 20.0
+          grab_ik_timeout_s: 30.0
+          grab_min_wrist_deg: 10.0
+          grab_wrist_swing_max_deg: 30.0
+          grab_min_elbow_deg: 20.0
+          grab_can_height_frac: 0.6
+          grab_refine_tol_m: 0.05
+          grab_refine_debug_dir: ""
+          grab_recover_auto: true
+          grab_cup_lift_m: 0.02
+          grab_cup_turn_ok_deg: [-5.0, 35.0]
+          grab_cup_reach_min_m: 0.6
+          grab_cup_reach_max_m: 1.1
+          grab_cup_handle_above_bottom_m: 0.058
+          grab_cup_height_m: 0.17
+          grab_cup_scene_offset_m: [0.008, -0.011, -0.005]
+          grab_cup_look_back_m: 0.1
+          grab_cup_as_can_extra_m: 0.01
+          grab_container_brim_offset_m: [0.015, 0.0, 0.0]
+          grab_container_look_back_m: 0.35
+          grab_container_look_up_m: 0.10
+        publishes: &fridge_peering_mode_publishes
+          - /base/setpoint/twist
           - /fridge_peering_mode/status
+          - /fridge_peering_mode/selected_item
           - /tf
           - /rammp/drive_command
-          - /fridge_peering_mode/goal_pose
-          - /fridge_peering_mode/commanded_twist
-          - /fridge_peering_mode/servo_target
-          - /fridge_peering_mode/followed_plane
-          - /fridge_peering_mode/take_out_grasp
-          - /fridge_peering_mode/take_out_object
-        subscribes:
+        subscribes: &fridge_peering_mode_subscribes
+          - /base/odom
           - /tf
           - /tf_static
           - /rammp/joystick/xy_twist
@@ -5395,6 +5834,35 @@ nodes:
           - /scene_camera/color/camera_info
           - /wrist_camera/depth/image_rect_raw
           - /wrist_camera/color/camera_info
+          - /wrist_camera/color/image_raw
+          - /fridge_peering_mode/ui_button
+          - /arm/robot_description
+      # Engines dev's newest, for the demo launch's dev profile (0_december_2026_demo_launch_dev).
+      - id: fridge_peering_mode_dev
+        kind: docker
+        ros_node_name: fridge_peering_mode
+        container:
+          <<: *fridge_peering_mode_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode:dev
+          pull_policy: prefer_latest
+        params: *fridge_peering_mode_params
+        publishes: *fridge_peering_mode_publishes
+        subscribes: *fridge_peering_mode_subscribes
+      # Pinned by digest for the demo launch (0_december_2026_demo_launch): CI's build of engines dev d3ee866b
+      # (`sha-d3ee866b...`, `:dev` on 2026-12-11). Its fridge_peering_mode package is #212's (d166db47) with #254's
+      # label and #259 (the ee_twist level-out no longer aborts brim, can and plain-cup grabs); the Dockerfile adds
+      # #255's table_line_up. The libraries it imports are dev's at d3ee866b (microwave_grab with #256,
+      # grab_container, capability_engine), newer than snorlax's locked-demo build.
+      - id: fridge_peering_mode_pinned
+        kind: docker
+        ros_node_name: fridge_peering_mode
+        container:
+          <<: *fridge_peering_mode_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode@sha256:3d24133dd6aab638b802852e658882442d8a1cd8a8aa309e751f082a440f343f
+          pull_policy: prefer_latest
+        params: *fridge_peering_mode_params
+        publishes: *fridge_peering_mode_publishes
+        subscribes: *fridge_peering_mode_subscribes
       - id: fridge_peering_mode_mock
         kind: docker
         container:

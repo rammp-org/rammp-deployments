@@ -3,8 +3,7 @@
 # hook on the images their default branches publish (orchestrator :dev, ui_bridge :main,
 # fridge_hook_dev) instead of the pins, so a restart runs what was last merged. The other engines
 # already follow their default branches (the kitchen engines' :dev; feeding and drinking :latest).
-# fridge_peering_mode stays the build made on the robot: engines dev's image is an older version of
-# that engine (the manifest's node says why). The demo launch also turns off what a run writes only for
+# fridge_peering_mode runs engines dev's :dev (fridge_peering_mode_dev) where the demo pins it. The demo launch also turns off what a run writes only for
 # debugging (mission_frames, video, log_dir, stage_viz_enabled), which this profile leaves as the
 # manifest and gen_1_5_full have it. Nothing else may differ: tests/test_daily.py
 # compares the two (DEBUG_OUTPUT), so change both together. The rest of this header is that profile's.
@@ -21,7 +20,7 @@
 # cameras, static_tf and perception on the images the manifest already
 # pins.
 # Not pinned yet: the engines (the kitchen engines' :dev; feeding and drinking
-# :latest; fridge_peering_mode a build made on the robot), as in gen_1_5_full.
+# :latest), as in gen_1_5_full. fridge_peering_mode is pinned by digest (engines #212).
 # The UI runs whichever build scripts/install_ui.sh last installed, as in
 # gen_1_5_full.
 # The release planner does not publish /rammp_curobo/collision_model, so the arm
@@ -73,7 +72,7 @@ selections:
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge
   orchestrator: orchestrator
-  # Every engine on its development image (fridge_peering_mode: see the header).
+  # Every engine on its development image.
   box_opening: box_opening_dev
   # The tupperware grab (engines #140's hybrid route; its settings under overrides).
   grab_container: grab_container_dev
@@ -92,9 +91,8 @@ selections:
   place_mug: place_mug_dev
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
   go_home: go_home_dev
-  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
-  # (allow_execute false), unlike the others.
-  fridge_peering_mode: fridge_peering_mode_local
+  # Engines dev's :dev, where the demo pins it. Comes up dry (allow_execute false), unlike the others.
+  fridge_peering_mode: fridge_peering_mode_dev
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel
   # How long each task and each of its phases took: a folder per day,

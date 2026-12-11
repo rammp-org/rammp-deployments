@@ -314,6 +314,7 @@ DEV_IMAGES = {
     "fridge": ("fridge_hook", "fridge_hook_dev"),
     "box_opening": ("box_opening_pinned", "box_opening_dev"),
     "sam3": ("sam3_pinned", "sam3_dev"),
+    "fridge_peering_mode": ("fridge_peering_mode_pinned", "fridge_peering_mode_dev"),
 }
 # The nodes the demo launch pins by digest where the local profile keeps the alternative with the tag (the same
 # build): node -> (the demo's pinned alternative, the local profile's tagged one). Its dev profile is DEV_IMAGES'.

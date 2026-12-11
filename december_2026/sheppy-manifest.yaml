@@ -1524,7 +1524,7 @@ nodes:
       # PyTorch, slower with the same output.
       - id: sam3_docker
         kind: docker
-        container:
+        container: &sam3_container
           image: ghcr.io/rammp-org/rammp-perception/sam3:sha-5f12d6a1320b154555fb34239371e7e9384cac0b
           runtime: nvidia
           network_mode: host
@@ -1537,7 +1537,7 @@ nodes:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
             HOME: /tmp
-        params:
+        params: &sam3_params
           # Tracking at 5 Hz takes ~22% of the GPU instead of ~60% uncapped (~13 Hz on snorlax, ~48% at
           # ~12 Hz on abra), leaving it to the rest of the chair (#106). A capped step tracks the
           # first frame after it is due (rammp-perception#8, #17): ~110 ms camera to result, not ~270 ms.
@@ -1546,11 +1546,22 @@ nodes:
           # or whose stop is lost cannot leave SAM3 tracking on the GPU until a restart. The only tracking
           # client, fridge_peering_mode, asks for a 10 s lease (track_lease_s) and renews it every 2 s.
           lease_enabled: true
-        publishes:
+        publishes: &sam3_publishes
           - /perception/sam3/object_detections
           - /perception/sam3/status
-        subscribes:
+        subscribes: &sam3_subscribes
           - /scene_camera/color/image_raw
+      # sam3_docker's image pinned by digest for the demo launch (0_december_2026_demo_launch): what the
+      # sha-5f12d6a tag pointed to when gen_1_5 ran it (built 2026-12-05; snorlax's sheppy-sam3, 12-11). A tag
+      # can be pushed again, a digest can't; everything else is sam3_docker's.
+      - id: sam3_pinned
+        kind: docker
+        container:
+          <<: *sam3_container
+          image: ghcr.io/rammp-org/rammp-perception/sam3@sha256:38482021fe392ac010503c85badf2b282eb842d60161b9903f953567c7a0f95e
+        params: *sam3_params
+        publishes: *sam3_publishes
+        subscribes: *sam3_subscribes
       # No mock, as for the planner: SAM3 is reached through services, and a mock would have to
       # implement them to be worth anything. Leave this node unselected on a workstation.
 

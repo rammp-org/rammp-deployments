@@ -60,13 +60,13 @@ selections:
   scene_segmenter: rfdetr_tracking
   object_tracker: odom3d
   # Detects and tracks only for clients that ask, through /perception/sam3 services.
-  sam3: sam3_docker
+  sam3: sam3_pinned
   # The UI stack. The UI without the desktop (manifest: rammp_ui_bare_x).
   unreal_ui: rammp_ui_bare_x
   ui_bridge: ui_bridge_pinned
   orchestrator: orchestrator_pinned
-  # Pinned by digest: the fridge hook and box opening (box_opening_pinned, engines 5c3c4129). The other engines use
-  # development images.
+  # Pinned by digest: the fridge hook and box opening (box_opening_pinned, engines 5c3c4129), and sam3 above
+  # (sam3_pinned, its sha-5f12d6a build). The other engines use development images.
   box_opening: box_opening_pinned
   # The tupperware grab (engines #140's hybrid route; its settings under overrides).
   grab_container: grab_container_dev

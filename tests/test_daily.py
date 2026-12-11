@@ -314,6 +314,26 @@ DEV_IMAGES = {
     "fridge": ("fridge_hook", "fridge_hook_dev"),
     "box_opening": ("box_opening_pinned", "box_opening_dev"),
 }
+# The nodes only the demo launch pins by digest, its dev and local profiles keeping the alternative with the tag:
+# node -> (the demo's pinned alternative, the others' tagged one).
+DEMO_PINS = {"sam3": ("sam3_pinned", "sam3_docker")}
+LOCAL = "demo_launch_local"
+
+
+@pytest.mark.parametrize("name", DEMO_PINS)
+def test_the_demo_launch_pins_by_digest_what_the_others_run_by_tag(name):
+    pinned, tagged = DEMO_PINS[name]
+    assert _profile(DEMO)["selections"][name] == pinned
+    assert _profile(DEMO_DEV)["selections"][name] == tagged
+    assert _profile(LOCAL)["selections"][name] == tagged
+    assert "@sha256:" in alt(name, pinned)["container"]["image"]
+    # Only the image differs: the same container, parameters and topics.
+    assert {**alt(name, pinned)["container"], "image": None} == {
+        **alt(name, tagged)["container"],
+        "image": None,
+    }
+    for key in ("params", "publishes", "subscribes"):
+        assert alt(name, pinned).get(key) == alt(name, tagged).get(key)
 
 
 @pytest.mark.parametrize("name", DEV_IMAGES)
@@ -339,15 +359,14 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
         }
         return {
             "selections": {
-                n: a for n, a in profile["selections"].items() if n not in DEV_IMAGES
+                n: a
+                for n, a in profile["selections"].items()
+                if n not in DEV_IMAGES and n not in DEMO_PINS
             },
             "overrides": {n: p for n, p in overrides.items() if p},
         }
 
     assert rest(_profile(DEMO)) == rest(_profile(DEMO_DEV))
-
-
-LOCAL = "demo_launch_local"
 
 
 def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
@@ -384,7 +403,7 @@ def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
     # (test_demo_launch_dev_runs_the_development_image checks only the image differs).
     assert {
         n for n in demo["selections"] if demo["selections"][n] != local["selections"][n]
-    } == swapped | {"orchestrator", "ui_bridge"}
+    } == swapped | {"orchestrator", "ui_bridge"} | set(DEMO_PINS)
     for name in ("orchestrator", "ui_bridge"):
         assert local["selections"][name] == DEV_IMAGES[name][1]
     # The demo launch's overrides exactly: no bags, frames, video, stage view or run folders.

@@ -91,6 +91,9 @@ selections:
   place_mug: place_mug_dev
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
   go_home: go_home_dev
+  # Close the microwave or fridge door by hand: the arm holds a pose while the user drives the chair to
+  # push it shut (the manifest's node).
+  manual_close: manual_close_dev
   # Engines dev's :dev, where the demo pins it. Comes up dry (allow_execute false), unlike the others.
   fridge_peering_mode: fridge_peering_mode_dev
   # The arm control panel's web page, on :8090.

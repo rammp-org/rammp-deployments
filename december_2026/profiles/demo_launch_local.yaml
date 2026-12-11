@@ -8,7 +8,7 @@
 # Build the engines first, on the robot (they are never pulled, so an engine with no `:local`
 # image here will not start). From a checkout of rammp-kitchen-capability-engines:
 #   for cap in box_opening button_press fridge_hook grab_container microwave microwave_grab \
-#              microwave_place place_container go_home \
+#              microwave_place place_container go_home manual_close \
 #              fridge_peering_mode; do make build CAP=$cap TAG=local; done
 # From checkouts of rammp-feeding and rammp-drinking, in each:
 #   docker build -t ghcr.io/rammp-org/rammp-feeding:local .    # rammp-feeding
@@ -62,6 +62,9 @@ selections:
   place_mug: place_mug_local
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
   go_home: go_home_local
+  # Close the microwave or fridge door by hand: the arm holds a pose while the user drives the chair to
+  # push it shut (the manifest's node).
+  manual_close: manual_close_local
   # Built on the robot, never pulled (the manifest's node says how). Comes up dry
   # (allow_execute false), unlike the others.
   fridge_peering_mode: fridge_peering_mode_local

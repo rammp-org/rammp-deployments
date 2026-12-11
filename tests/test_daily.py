@@ -326,6 +326,7 @@ DEV_IMAGES = {
     "button_press": ("button_press_pinned", "button_press_dev"),
     "microwave_grab": ("microwave_grab_pinned", "microwave_grab_dev"),
     "go_home": ("go_home_pinned", "go_home_dev"),
+    "manual_close": ("manual_close_pinned", "manual_close_dev"),
     "feeding": ("rammp_feeding_pinned", "rammp_feeding_latest"),
     "drinking": ("rammp_drinking_pinned", "rammp_drinking_latest"),
     "sam3": ("sam3_pinned", "sam3_dev"),

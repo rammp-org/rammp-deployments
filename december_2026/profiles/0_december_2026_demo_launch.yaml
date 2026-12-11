@@ -85,6 +85,9 @@ selections:
   place_mug: place_mug_pinned
   # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
   go_home: go_home_pinned
+  # Close the microwave or fridge door by hand: the arm holds a pose while the user drives the chair to
+  # push it shut (the manifest's node).
+  manual_close: manual_close_pinned
   # Pinned by digest: engines #212's fridge_peering_mode (the manifest's node says which build). Comes up
   # dry (allow_execute false), unlike the others.
   fridge_peering_mode: fridge_peering_mode_pinned

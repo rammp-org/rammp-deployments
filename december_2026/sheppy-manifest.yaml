@@ -5474,7 +5474,7 @@ nodes:
           - /gripper_state
           - /control_status
       # manual_close_dev pinned by digest: engines dev e9fc5a49 (`sha-e9fc5a49...`, what `:dev` pointed to on
-      # 2026-12-11). Everything else is manual_close_dev's (anchors). No profile selects it yet.
+      # 2026-12-11). Everything else is manual_close_dev's (anchors).
       - id: manual_close_pinned
         kind: docker
         ros_node_name: manual_close
@@ -5482,6 +5482,18 @@ nodes:
           <<: *manual_close_container
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/manual_close@sha256:506248dc483abd130ba65ef4aad58fd36020ae57bda27d086fcf8f1dec75925f
           pull_policy: prefer_latest
+        params: *manual_close_params
+        publishes: *manual_close_publishes
+        subscribes: *manual_close_subscribes
+      # manual_close_dev on an image built on this machine (`make build CAP=manual_close TAG=local`), never pulled:
+      # demo_launch_local's.
+      - id: manual_close_local
+        kind: docker
+        ros_node_name: manual_close
+        container:
+          <<: *manual_close_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/manual_close:local
+          pull_policy: never
         params: *manual_close_params
         publishes: *manual_close_publishes
         subscribes: *manual_close_subscribes

@@ -2998,7 +2998,15 @@ nodes:
           <<: *fridge_hook_container
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook:local
           pull_policy: never
-        params: *fridge_hook_params
+        # The hook open's speed-ups (engines #162), for a local build that has them. Not on fridge_hook yet:
+        # its pinned image predates them, and its open_door rejects open_swing_checks local at startup.
+        params:
+          <<: *fridge_hook_params
+          open_hook_lags_deg: [55.0, 45.0]
+          open_swing_checks: local
+          open_jaws_on_approach: true
+          open_hook_home_ahead: true
+          open_hook_approach_plan_s: 4.0
         publishes: *fridge_hook_publishes
         subscribes: *fridge_hook_subscribes
       - id: fridge_mock

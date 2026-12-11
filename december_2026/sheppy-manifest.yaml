@@ -2939,8 +2939,9 @@ nodes:
         kind: docker
         ros_node_name: fridge
         container: &fridge_hook_container
-          # Gen 1.5 hook build with the grip check that skips a dropped gripper reading (engines 8b4a8a71, #144).
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:75afa5a94c8cefadee107ec2041f4d4df3149e06391a71179d5e4f7e327b95e6
+          # Pinned by digest: CI's build of engines dev e9fc5a49 (`sha-e9fc5a49...`, what `:dev` pointed to on
+          # 2026-12-11), with the grip check (#144) and the hook open's speed-ups (#162).
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook@sha256:2530d57112c8bc9106fb613f0adf49164462c4c8e8861c50405b7ee74cb688bb
           network_mode: host
           ipc: host
           runtime: nvidia
@@ -3226,8 +3227,8 @@ nodes:
           <<: *fridge_hook_container
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_hook:local
           pull_policy: never
-        # The hook open's speed-ups (engines #162), for a local build that has them. Not on fridge_hook yet:
-        # its pinned image predates them, and its open_door rejects open_swing_checks local at startup.
+        # The hook open's speed-ups (engines #162) tuned on, for a local build. fridge_hook and fridge_hook_dev
+        # run the node's defaults for them.
         params:
           <<: *fridge_hook_params
           open_hook_lags_deg: [55.0, 45.0]
@@ -3464,17 +3465,15 @@ nodes:
         params: *box_opening_params
         publishes: *box_opening_publishes
         subscribes: *box_opening_subscribes
-      # box_opening pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5c3c4129 (#241, the
-      # joystick carry's process ends before the run goes on; with #223's wrist line-up and table guide, #207's
-      # joystick carry), the build gen_1_5 ran on 12-10 (box_opening:local there). Not #239 (TensorRT for its model):
-      # that build is not robot-tested yet.
+      # box_opening pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11).
       - id: box_opening_pinned
         tier: experimental
         kind: docker
         ros_node_name: box_opening
         container:
           <<: *box_opening_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/box_opening@sha256:609cfef053a67b905aac469a53e86a46dbff3edd274d9cc3e3d063879143b1d4
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/box_opening@sha256:1f9a8ce05260b35665b1eaf64b57783595d9fdfb1916fe0f98363864cfe7f6ee
         params: *box_opening_params
         publishes: *box_opening_publishes
         subscribes: *box_opening_subscribes
@@ -3671,15 +3670,15 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /scene_camera/depth/camera_info
           - /perception/object_detections
-      # button_press_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
-      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z). Everything else is button_press_dev's
+      # button_press_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11). Everything else is button_press_dev's
       # (anchors); its dev profile keeps button_press_dev.
       - id: button_press_pinned
         kind: docker
         ros_node_name: button_press
         container:
           <<: *button_press_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/button_press@sha256:3773937989a9728aaf782609846fd2f6d2942c34c53024507250dd392b976526
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/button_press@sha256:9d2d35022a42307045cc95ed4972c62f308a633123c3d015a61819aeb30f278a
           pull_policy: prefer_latest
         params: *button_press_params
         publishes: *button_press_publishes
@@ -3894,15 +3893,15 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/table_clear
-      # grab_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
-      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels). Everything else is
+      # grab_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11). Everything else is
       # grab_container_dev's (anchors); its dev profile keeps grab_container_dev.
       - id: grab_container_pinned
         kind: docker
         ros_node_name: grab_container
         container:
           <<: *grab_container_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/grab_container@sha256:9cc807c7e731c7c215e38ed591f1b5fdfa823e4f609b3408579e0966ecb80121
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/grab_container@sha256:7ac63eb95ce7ac874ad5ba795a2b01738db453d374895e057d5a7b863e1ca6fc
           pull_policy: prefer_latest
         params: *grab_container_params
         publishes: *grab_container_publishes
@@ -4098,15 +4097,15 @@ nodes:
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
           - /perception/object_detections_3d
-      # microwave_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev a674ee4f
-      # (`sha-a674ee4f...`, what `:dev` pointed to on 2026-12-11; with #254's labels and #258). Everything else is
+      # microwave_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11). Everything else is
       # microwave_dev's (anchors); its dev profile keeps microwave_dev.
       - id: microwave_pinned
         kind: docker
         ros_node_name: microwave
         container:
           <<: *microwave_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave@sha256:cbf841f3db7fbcb97f575ad4ec73f3b91c9804aa5d58dfdd83dfe261ae5dc394
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave@sha256:b509f2822061057ad3fec588ba5f5a4b71069faed094afbce919cdd63759ed0a
           pull_policy: prefer_latest
         params: *microwave_params
         publishes: *microwave_publishes
@@ -4371,15 +4370,15 @@ nodes:
           # the manual place (engines #209): its streamed lowering, and the chair reversing out
           - /stream_status
           - /base/odom
-      # microwave_place_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev a674ee4f
-      # (`sha-a674ee4f...`, what `:dev` pointed to on 2026-12-11; with #254's labels and #258). Everything else is
+      # microwave_place_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11). Everything else is
       # microwave_place_dev's (anchors); its dev profile keeps microwave_place_dev.
       - id: microwave_place_pinned
         kind: docker
         ros_node_name: microwave_place
         container:
           <<: *microwave_place_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_place@sha256:f5c07d44d9d7786ad2f40a422b9a314615c1082891e9506bd2cbcf3cf7a830e0
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_place@sha256:3aba5af0fc648b1994d94923aec49d8f07e4322152142d6c96e663205004de4f
           pull_policy: prefer_latest
         params: *microwave_place_params
         publishes: *microwave_place_publishes
@@ -4719,15 +4718,15 @@ nodes:
           - /go_to_joint_config/_action/status
           - /go_to_joint_configs/_action/status
           - /microwave_grab/status
-      # microwave_grab_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
-      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels); both its buttons (Grab, Manual Grab).
+      # microwave_grab_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11); both its buttons (Grab, Manual Grab).
       # Everything else is microwave_grab_dev's (anchors); its dev profile keeps microwave_grab_dev.
       - id: microwave_grab_pinned
         kind: docker
         ros_node_name: microwave_grab
         container:
           <<: *microwave_grab_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab@sha256:eff8f2c1dca511bd5496ec214264057308c0f615251516fdc463ac4b4100fb30
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/microwave_grab@sha256:0db71a34d17f2d4b15eb93e4f47ea5ac5f0f04b80a3801ff2dce4832d0644756
           pull_policy: prefer_latest
         params: *microwave_grab_params
         publishes: *microwave_grab_publishes
@@ -5088,15 +5087,15 @@ nodes:
           - /perception/object_detections_raw
           # the table line-up (ui_line_up, engines #237): odom3d's tracked table, during that action only
           - /perception/object_detections
-      # place_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
-      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels); Place Container and Manual Place.
+      # place_container_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11); Place Container and Manual Place.
       # Everything else is place_container_dev's (anchors); its dev profile keeps place_container_dev.
       - id: place_container_pinned
         kind: docker
         ros_node_name: place_container
         container:
           <<: *place_container_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:f03be08ac5f09bc69da82a0a33faaea99cd448e8a15edd4f700bcde8ed026dba
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:50121b75f95356d560c51712877afc53c2d98e6097fa8ec14eaff235c1b93967
           pull_policy: prefer_latest
         params: *place_container_params
         publishes: *place_container_publishes
@@ -5197,15 +5196,15 @@ nodes:
           - /scene_camera/color/image_raw
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
-      # place_mug_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev 5bf67909
-      # (`sha-5bf67909...`, what `:dev` pointed to on 2026-12-11, with #254's button labels), place_container's image as
+      # place_mug_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11), place_container's image as
       # place_container_pinned. Everything else is place_mug_dev's (anchors); its dev profile keeps place_mug_dev.
       - id: place_mug_pinned
         kind: docker
         ros_node_name: place_mug
         container:
           <<: *place_mug_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:f03be08ac5f09bc69da82a0a33faaea99cd448e8a15edd4f700bcde8ed026dba
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/place_container@sha256:50121b75f95356d560c51712877afc53c2d98e6097fa8ec14eaff235c1b93967
           pull_policy: prefer_latest
         params: *place_mug_params
         publishes: *place_mug_publishes
@@ -5326,15 +5325,15 @@ nodes:
           ui_bridge_node_name: ui_bridge_node
         publishes: &go_home_publishes [/go_home/status]
         subscribes: &go_home_subscribes []
-      # go_home_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev c741d0e2
-      # (`sha-c741d0e2...`, what `:dev` pointed to on 2026-12-11, built 07:48Z). Everything else is go_home_dev's
+      # go_home_dev pinned by digest for the demo launch (0_december_2026_demo_launch): engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, what `:dev` pointed to on 2026-12-11). Everything else is go_home_dev's
       # (anchors); its dev profile keeps go_home_dev.
       - id: go_home_pinned
         kind: docker
         ros_node_name: go_home
         container:
           <<: *go_home_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/go_home@sha256:5f7034011505cdb5e9751bd770fd923f3adb17e078fe24502d4942baf8f49662
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/go_home@sha256:adfdbf922f756a282ca12ed92e5de122d7e4cb15a860e8f4936f74a4c19f7fd5
           pull_policy: prefer_latest
         params: *go_home_params
         publishes: *go_home_publishes
@@ -5388,7 +5387,7 @@ nodes:
       - id: manual_close_dev
         kind: docker
         ros_node_name: manual_close
-        container:
+        container: &manual_close_container
           # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
           # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
           image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/manual_close:dev
@@ -5405,7 +5404,7 @@ nodes:
             # The fleet's DDS config and this robot's interface file, as every docker node here.
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
             - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
-        params:
+        params: &manual_close_params
           # false: the engine runs standalone, driven by `ros2 action send_goal`, with no path-clear question;
           # true: it registers with the orchestrator and waits for it.
           use_orchestrator: true
@@ -5467,13 +5466,25 @@ nodes:
           "arm.mock_urdf": ""
           # Direct engine<->UI-bridge wiring (the engine's docs/interface.md, Parameters).
           ui_bridge_node_name: ui_bridge_node
-        publishes: [/manual_close/status]
-        subscribes:
+        publishes: &manual_close_publishes [/manual_close/status]
+        subscribes: &manual_close_subscribes
           # self.arm, for the moves (go_to_joint_config, go_to_preset)
           - /joint_states
           - /ee_state
           - /gripper_state
           - /control_status
+      # manual_close_dev pinned by digest: engines dev e9fc5a49 (`sha-e9fc5a49...`, what `:dev` pointed to on
+      # 2026-12-11). Everything else is manual_close_dev's (anchors). No profile selects it yet.
+      - id: manual_close_pinned
+        kind: docker
+        ros_node_name: manual_close
+        container:
+          <<: *manual_close_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/manual_close@sha256:506248dc483abd130ba65ef4aad58fd36020ae57bda27d086fcf8f1dec75925f
+          pull_policy: prefer_latest
+        params: *manual_close_params
+        publishes: *manual_close_publishes
+        subscribes: *manual_close_subscribes
       - id: manual_close_mock
         kind: docker
         container:
@@ -5851,17 +5862,14 @@ nodes:
         params: *fridge_peering_mode_params
         publishes: *fridge_peering_mode_publishes
         subscribes: *fridge_peering_mode_subscribes
-      # Pinned by digest for the demo launch (0_december_2026_demo_launch): CI's build of engines dev d3ee866b
-      # (`sha-d3ee866b...`, `:dev` on 2026-12-11). Its fridge_peering_mode package is #212's (d166db47) with #254's
-      # label and #259 (the ee_twist level-out no longer aborts brim, can and plain-cup grabs); the Dockerfile adds
-      # #255's table_line_up. The libraries it imports are dev's at d3ee866b (microwave_grab with #256,
-      # grab_container, capability_engine), newer than snorlax's locked-demo build.
+      # Pinned by digest for the demo launch (0_december_2026_demo_launch): CI's build of engines dev e9fc5a49
+      # (`sha-e9fc5a49...`, `:dev` on 2026-12-11): #212's package with #254's label, #259 and #255's table_line_up.
       - id: fridge_peering_mode_pinned
         kind: docker
         ros_node_name: fridge_peering_mode
         container:
           <<: *fridge_peering_mode_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode@sha256:3d24133dd6aab638b802852e658882442d8a1cd8a8aa309e751f082a440f343f
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode@sha256:b11b1de50399c070ffff8ef57bbc90c653659b8e643d6b75746688cb2962cd6d
           pull_policy: prefer_latest
         params: *fridge_peering_mode_params
         publishes: *fridge_peering_mode_publishes

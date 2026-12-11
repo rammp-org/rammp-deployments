@@ -65,8 +65,7 @@ selections:
   # Close the microwave or fridge door by hand: the arm holds a pose while the user drives the chair to
   # push it shut (the manifest's node).
   manual_close: manual_close_local
-  # Built on the robot, never pulled (the manifest's node says how). Comes up dry
-  # (allow_execute false), unlike the others.
+  # Built on the robot, never pulled (the manifest's node says how).
   fridge_peering_mode: fridge_peering_mode_local
   # The arm control panel's web page, on :8090.
   arm_control_panel: kinova_gen3_panel

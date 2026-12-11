@@ -108,6 +108,10 @@ overrides:
     wrist_first: false
     line_up_far_m: 0.8
     speed_scale: 0.5
+    # The table line-up guide on the UI before the run (camera picture, the reach area in green); off
+    # by default, so without this the run falls back to the line-up with no picture. A no-op on box_opening:dev
+    # until engines #223 is in it.
+    ui_line_up_table: true
     # No captures or video at the demo: each run would keep ~10 MB of frames and an MP4, and encode the MP4
     # for up to a minute after the run. gen_1_5_full and the dev profile keep both on.
     mission_frames: false

@@ -5791,17 +5791,17 @@ nodes:
         params: *fridge_peering_mode_params
         publishes: *fridge_peering_mode_publishes
         subscribes: *fridge_peering_mode_subscribes
-      # Pinned by digest for the demo launch (0_december_2026_demo_launch): CI's build of engines dev 5bf67909
-      # (`sha-5bf67909...`, `:dev` on 2026-12-11). Its fridge_peering_mode package is #212's (d166db47) with #254's label,
-      # the code snorlax's `locked-demo` build runs (12-11 06:16Z, diffed equal); the Dockerfile adds #255's
-      # table_line_up. The libraries it imports are dev's at 5bf67909, newer than locked-demo's: microwave_grab
-      # with #256 (take_out, brim_engine, place_motion, collision_world), grab_container, capability_engine.
+      # Pinned by digest for the demo launch (0_december_2026_demo_launch): CI's build of engines dev d3ee866b
+      # (`sha-d3ee866b...`, `:dev` on 2026-12-11). Its fridge_peering_mode package is #212's (d166db47) with #254's
+      # label and #259 (the ee_twist level-out no longer aborts brim, can and plain-cup grabs); the Dockerfile adds
+      # #255's table_line_up. The libraries it imports are dev's at d3ee866b (microwave_grab with #256, grab_container,
+      # capability_engine), newer than snorlax's locked-demo build.
       - id: fridge_peering_mode_pinned
         kind: docker
         ros_node_name: fridge_peering_mode
         container:
           <<: *fridge_peering_mode_container
-          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode@sha256:2b30b3d581ab36b4a8115bda6228aae818fb0f7c613f498a7c8eca40bf21c6ca
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/fridge_peering_mode@sha256:3d24133dd6aab638b802852e658882442d8a1cd8a8aa309e751f082a440f343f
           pull_policy: prefer_latest
         params: *fridge_peering_mode_params
         publishes: *fridge_peering_mode_publishes

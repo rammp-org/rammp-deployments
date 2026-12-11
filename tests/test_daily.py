@@ -350,6 +350,16 @@ def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
 
 
 LOCAL = "demo_launch_local"
+# Parameters a local build may set ahead of the dev image: the hook open's speed-ups (engines #162).
+LOCAL_ONLY_PARAMS = {
+    "fridge": {
+        "open_hook_lags_deg",
+        "open_swing_checks",
+        "open_jaws_on_approach",
+        "open_hook_home_ahead",
+        "open_hook_approach_plan_s",
+    },
+}
 
 
 def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
@@ -371,7 +381,10 @@ def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
             "image": None,
             "pull_policy": None,
         }
-        assert local_alt.get("params") == dev_alt.get("params")
+        ahead = LOCAL_ONLY_PARAMS.get(name, set())
+        assert {
+            k: v for k, v in (local_alt.get("params") or {}).items() if k not in ahead
+        } == {k: v for k, v in (dev_alt.get("params") or {}).items() if k not in ahead}
     # Every kitchen engine the dev profile runs on :dev, and feeding and drinking, are on local builds here.
     assert swapped == {
         n

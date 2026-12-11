@@ -5848,7 +5848,9 @@ nodes:
           grab_cup_scene_offset_m: [0.008, -0.011, -0.005]
           grab_cup_look_back_m: 0.1
           grab_cup_as_can_extra_m: 0.01
-          grab_container_brim_offset_m: [0.015, 0.0, 0.022]
+          # Up 0, the pinned build's default: it streams straight to this point, with no grasp drop.
+          # The local build's 2.2 cm cancelled grab_container's -2.1 cm drop; here it aims 2.2 cm high.
+          grab_container_brim_offset_m: [0.015, 0.0, 0.0]
           grab_container_look_back_m: 0.35
           grab_container_look_up_m: 0.12
         publishes: &fridge_peering_mode_publishes

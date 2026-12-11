@@ -2089,7 +2089,7 @@ nodes:
     description: Robot-assisted feeding -- a capability engine the orchestrator drives, one bite per action
     select: single
     alternatives:
-      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.8.77, rammp-org/rammp-feeding) for the 2.0
+      # Transcribed from rammp-feeding's rammp-alternative.yaml (v0.8.78, rammp-org/rammp-feeding) for the 2.0
       # arm generation. A release pin: the fork's CI publishes `:<package.xml version>` (and `:latest`) on every merge
       # to main, so a PR moves the pin; rammp_feeding_latest below follows `:latest` instead.
       # Diverges from the fragment: the fleet DDS config and robot interface file (as every docker node here), the
@@ -2113,7 +2113,7 @@ nodes:
       - id: rammp_feeding_docker
         kind: docker
         container: &feeding_container
-          image: ghcr.io/rammp-org/rammp-feeding:0.8.77    # GHCR (the rammp-org fork), arm64
+          image: ghcr.io/rammp-org/rammp-feeding:0.8.78    # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           runtime: nvidia
@@ -2192,7 +2192,7 @@ nodes:
       - id: feeding_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-feeding:0.8.77
+          image: ghcr.io/rammp-org/rammp-feeding:0.8.78
           network_mode: host
           ipc: host
           volumes:
@@ -2227,7 +2227,7 @@ nodes:
     description: Robot-assisted drinking -- a capability engine the orchestrator drives, one sip per action
     select: single
     alternatives:
-      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.2.50, rammp-org/rammp-drinking), which
+      # Transcribed from rammp-drinking's rammp-alternative.yaml (v0.2.51, rammp-org/rammp-drinking), which
       # vendors rammp-feeding's source (ddc9191) into its own image. A release pin, as feeding's. Diverges from the fragment as feeding
       # does (fleet DDS, registry spelled out, no planner mount: its boxes go over /rammp_curobo/update_scene, as
       # feeding's do, #271).
@@ -2245,7 +2245,7 @@ nodes:
       - id: rammp_drinking_docker
         kind: docker
         container: &drinking_container
-          image: ghcr.io/rammp-org/rammp-drinking:0.2.50   # GHCR (the rammp-org fork), arm64
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.51   # GHCR (the rammp-org fork), arm64
           network_mode: host
           ipc: host
           user: "1000:1000"
@@ -2317,7 +2317,7 @@ nodes:
       - id: drinking_mock
         kind: docker
         container:
-          image: ghcr.io/rammp-org/rammp-drinking:0.2.50
+          image: ghcr.io/rammp-org/rammp-drinking:0.2.51
           network_mode: host
           ipc: host
           volumes:

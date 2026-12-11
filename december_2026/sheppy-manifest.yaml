@@ -5794,8 +5794,8 @@ nodes:
       # Pinned by digest for the demo launch (0_december_2026_demo_launch): CI's build of engines dev d3ee866b
       # (`sha-d3ee866b...`, `:dev` on 2026-12-11). Its fridge_peering_mode package is #212's (d166db47) with #254's
       # label and #259 (the ee_twist level-out no longer aborts brim, can and plain-cup grabs); the Dockerfile adds
-      # #255's table_line_up. The libraries it imports are dev's at d3ee866b (microwave_grab with #256, grab_container,
-      # capability_engine), newer than snorlax's locked-demo build.
+      # #255's table_line_up. The libraries it imports are dev's at d3ee866b (microwave_grab with #256,
+      # grab_container, capability_engine), newer than snorlax's locked-demo build.
       - id: fridge_peering_mode_pinned
         kind: docker
         ros_node_name: fridge_peering_mode

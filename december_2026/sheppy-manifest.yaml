@@ -832,11 +832,11 @@ nodes:
           estop_clear_max_age_s: 1.0
           expect_gripper: true
           # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
-          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joint 6 at 8 for the microwave
-          # close's push (its close_contact_thresholds). The driver refuses a request with a
-          # value over this, and the task then runs on the default profile. Read-only: takes
-          # effect on an arm restart.
-          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 7.0, 8.0, 7.0]
+          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joints 5-7 at 9 (the small actuators'
+          # torque limit) for the fridge open's hook pull and the microwave close's push (their
+          # open/close_contact_thresholds). The driver refuses a request with a value over this,
+          # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
+          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
         publishes:
           - /joint_states
           - /ee_state
@@ -894,11 +894,11 @@ nodes:
           estop_clear_max_age_s: 1.0
           expect_gripper: true
           # The upper bound on every contact threshold a task may ask for (N·m, joints 1..7): the
-          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joint 6 at 8 for the microwave
-          # close's push (its close_contact_thresholds). The driver refuses a request with a
-          # value over this, and the task then runs on the default profile. Read-only: takes
-          # effect on an arm restart.
-          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 7.0, 8.0, 7.0]
+          # driver's default, [30, 30, 22, 22, 7, 7, 7], with joints 5-7 at 9 (the small actuators'
+          # torque limit) for the fridge open's hook pull and the microwave close's push (their
+          # open/close_contact_thresholds). The driver refuses a request with a value over this,
+          # and the task then runs on the default profile. Read-only: takes effect on an arm restart.
+          contact_thresholds_ceiling: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
           # enforce | observe | off (the driver's default is enforce). observe logs a contact and
           # never stops the arm: the microwave door pull trips the default thresholds, and the
           # demos run every kitchen task on this arm. Read-only, so it changes only with a
@@ -2747,10 +2747,12 @@ nodes:
           open_profile: hook
           open_hook_fallback: false
           open_speed: 0.5
-          # The arm driver's contact thresholds (N.m, joints 1..7) while an executed open holds the door: the
-          # driver's loose profile. On the engine's [16, 16, 12, 12, 7, 7, 4], joint 3 stopped an open at
-          # 12.09 as the jaws closed on the bar (12-08). The driver's default comes back afterwards.
-          open_contact_thresholds: [24.0, 24.0, 18.0, 18.0, 6.0, 6.0, 6.0]
+          # The arm driver's contact thresholds (N.m, joints 1..7) while an executed open holds the door, at the
+          # driver's ceiling. On the engine's [16, 16, 12, 12, 7, 7, 4], joint 3 stopped an open at 12.09 as the
+          # jaws closed on the bar (12-08); on the loose profile's 6, joint 6 stopped the swing at its end (94 deg)
+          # and the latched stop refused the release, the hand left on the handle (12-10 22:28). The driver's
+          # default comes back afterwards.
+          open_contact_thresholds: [30.0, 30.0, 22.0, 22.0, 9.0, 9.0, 9.0]
           open_grasp_offset_m: 0.1
           open_base_moves: false
           # An open with no goal options requests execution. allow_execute still gates it.

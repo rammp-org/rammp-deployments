@@ -2072,13 +2072,15 @@ nodes:
           - /perception/object_detections
       # The same orchestrator at a fixed image, for a profile that pins its versions
       # (0_december_2026_demo_launch). rammp-orchestrator has no release yet, so this is the image
-      # its CI built for dev c0c2d3c (rammp-base 2.4.0-jp6, 2026-12-07; CI green).
+      # its CI built for dev 94c6fa7 (rammp-orchestrator#42, 2026-12-10; CI green): it runs go_home's
+      # actions with nothing selected, for the touchscreen's Home and gripper buttons. It also drops an
+      # object unseen for ten minutes from the world state (#37), a held one too.
       - id: orchestrator_pinned
         kind: docker
         ros_node_name: rammp_orchestrator
         container:
           <<: *orchestrator_container
-          image: ghcr.io/rammp-org/rammp-orchestrator:sha-c0c2d3c4132e6c5690a09ba4955e4652f95af975
+          image: ghcr.io/rammp-org/rammp-orchestrator:sha-94c6fa7c89af112d54927a52707be8211399ec8f
         params: *orchestrator_params
         publishes: *orchestrator_publishes
         subscribes: *orchestrator_subscribes
@@ -3988,6 +3990,16 @@ nodes:
           impedance_speed: 0.08
           # after closing: straight up this far (m), then the level line back out
           take_lift: 0.03
+          # The manual place (engines #209): the arm's pose with the held container out in front of the chair, at the
+          # height it goes into the microwave at (rad, J1..J7). Per robot and microwave: found by hand on gen_1_5.
+          drive_in_joints: [0.31241, 0.06458, -2.87107, -2.19911, 0.47124, 1.35438, -0.50265]
+          # ... then lowered at most this far (m), at this speed (m/s; over 0.03 is refused).
+          drive_in_lower_m: 0.08
+          drive_in_lower_speed: 0.015
+          # ... then, once the driver has reversed this far (m, /base/odom), the empty arm goes home (0 = it stays);
+          # waited for at most this long (s).
+          drive_in_retract_m: 0.25
+          drive_in_retract_timeout_s: 120.0
           # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
           "arm.tool_z": 0.12
           "arm.dt": 0.02
@@ -4057,6 +4069,9 @@ nodes:
           - /rosout
           - /arm/robot_description
           - /microwave_place/sam3_overlay
+          # the manual place (engines #209): its streamed lowering, and the chair reversing out
+          - /stream_status
+          - /base/odom
       # microwave_place_dev's engine on an image built on this machine from a local checkout of the engines repo
       # (`make build CAP=microwave_place TAG=local` there), never pulled. For demo_launch_local.
       - id: microwave_place_local
@@ -4118,6 +4133,9 @@ nodes:
           - /rosout
           - /arm/robot_description
           - /microwave_place/sam3_overlay
+          # the manual place (engines #209): its streamed lowering, and the chair reversing out
+          - /stream_status
+          - /base/odom
 
   - name: microwave_grab
     description: Microwave grab -- take the container out of the open microwave (rammp-kitchen-capability-engines)
@@ -4758,6 +4776,132 @@ nodes:
           - /scene_camera/color/camera_info
           - /scene_camera/depth/image_rect_raw
           - /perception/object_detections
+
+  - name: go_home
+    description: Go home -- the touchscreen's floating Home and gripper buttons (rammp-kitchen-capability-engines)
+    select: single
+    alternatives:
+      # Transcribed from rammp-kitchen-capability-engines' capabilities/go_home/rammp-alternative.yaml
+      # (and .mock.yaml) at engines dev ee726b1 (#208), diverging as the fridge node above says.
+      #
+      # Needs arm, arm_state_publisher, planner, and an orchestrator with `objectless_actions`
+      # (rammp-orchestrator#42): these actions are about no object. No cameras. The buttons themselves are windows on
+      # the chair's screen that this does not start: tools/home_button/start.sh in the engines repo.
+      #
+      # Run ONE go_home node: two on the same DDS domain both take every goal. allow_execute is true by
+      # default, so the node comes up armed: bring it up only with someone on the e-stop. Home does not keep what is
+      # in the hand level, and the planner knows no microwave or fridge: not from inside one.
+      - id: go_home_dev
+        kind: docker
+        ros_node_name: go_home
+        container: &go_home_container
+          # `:dev` moves on every merge to engines dev, and prefer_latest pulls it at every start (the
+          # cached image if the pull fails). The daily demo holds it still with a merge freeze from 4 PM.
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/go_home:dev
+          pull_policy: prefer_latest
+          network_mode: host
+          ipc: host
+          # The node's installed executable, as the image's CMD runs it; sheppy appends
+          # `--ros-args --params-file`. Not `ros2 run`: as PID 1 it swallows the stop signal.
+          command: ["/module_ws/install/go_home/lib/go_home/go_home_node"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        params: &go_home_params
+          # false: the buttons refuse and nothing moves.
+          # Defaults to true (armed): bring it up only with someone on the e-stop.
+          allow_execute: true
+          # false: the engine runs standalone, driven by `ros2 action send_goal`; true: it registers
+          # with the orchestrator and waits for it.
+          use_orchestrator: true
+          # Of the planned speed, on the way home (0.01..1).
+          speed_scale: 0.2
+          # arm.*: every tunable of self.arm; see Parameters in docs/interface.md.
+          "arm.dt": 0.02
+          "arm.joint_speed": 0.85
+          "arm.cart_speed": 0.16
+          "arm.contact_joint_speed": 0.5
+          "arm.contact_cart_speed": 0.09
+          "arm.min_duration_s": 1.0
+          "arm.cart_step_m": 0.02
+          "arm.cart_step_deg": 5.0
+          "arm.rot_equiv_m": 0.15
+          "arm.max_knot_jump_deg": 20.0
+          "arm.path_tol_rad": 0.15
+          "arm.gripper_force": 0.5
+          "arm.gripper_speed": 0.5
+          "arm.frame": "arm_mount"
+          "arm.go_to_speed_scale": 0.3
+          "arm.go_to_timeout_s": 120.0
+          "arm.go_to_track_m": 0.01
+          "arm.go_to_track_deg": 2.0
+          "arm.max_ik_err": 0.02
+          "arm.max_step_jump_deg": 20.0
+          "arm.max_continuous_delta_deg": 170.0
+          "arm.keep_out_err": 9.0
+          "arm.ik_max_iterations": 200
+          "arm.clearance_query_m": 0.5
+          "arm.fingertip_open_rad": 0.0
+          "arm.finger_closed_rad": 0.7
+          "arm.state_wait_s": 10.0
+          "arm.state_stale_s": 0.5
+          "arm.diagnostics_stale_s": 3.0
+          "arm.goal_accept_s": 5.0
+          "arm.result_margin_s": 30.0
+          "arm.poll_s": 0.01
+          "arm.cancel_settle_s": 0.4
+          "arm.halt_status_wait_s": 0.2
+          "arm.planner_wait_s": 5.0
+          "arm.go_to_settle_s": 0.3
+          "arm.gripper_period_s": 0.02
+          "arm.gripper_moved": 0.002
+          "arm.gripper_judge_after_s": 0.5
+          "arm.gripper_still_s": 0.3
+          "arm.plan_timeout_s": 30.0
+          "arm.service_wait_s": 5.0
+          "arm.service_call_s": 10.0
+          "arm.stream_timeout_s": 0.1
+          "arm.publisher_match_s": 1.0
+          "arm.close_stream_wait_s": 1.0
+          "arm.mock_joints": [0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]
+          "arm.mock_urdf": ""
+          # Direct engine<->UI-bridge wiring (the engine's docs/interface.md, Parameters).
+          ui_bridge_node_name: ui_bridge_node
+        publishes: &go_home_publishes [/go_home/status]
+        subscribes: &go_home_subscribes []
+      # go_home_dev's engine on an image built on this machine from a local checkout of the engines repo
+      # (`make build CAP=go_home TAG=local` there), never pulled. For demo_launch_local.
+      - id: go_home_local
+        kind: docker
+        ros_node_name: go_home
+        container:
+          <<: *go_home_container
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/go_home:local
+          pull_policy: never
+        params: *go_home_params
+        publishes: *go_home_publishes
+        subscribes: *go_home_subscribes
+      - id: go_home_mock
+        kind: docker
+        container:
+          image: ghcr.io/rammp-org/rammp-kitchen-capability-engines/go_home:dev
+          network_mode: host
+          ipc: host
+          command: ["ros2", "launch", "go_home", "go_home.launch.py", "mock:=true"]
+          environment:
+            CYCLONEDDS_URI: file:///etc/cyclonedds/fleet.xml,file:///etc/cyclonedds/robot.xml
+            ROS_DOMAIN_ID: "0"
+          volumes:
+            # The fleet's DDS config and this robot's interface file, as every docker node here.
+            - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
+            - ./config/dds/cyclonedds-fleet.xml:/etc/cyclonedds/fleet.xml:ro
+        # No `params:` here: they would need the node's executable, and this fragment uses `ros2 launch` for mock:=true.
+        publishes: [/go_home/status]
+        subscribes: []
 
   - name: manual_close
     description: Close the microwave or fridge door by hand -- the arm holds a pose while the user drives the chair to push the door shut (rammp-kitchen-capability-engines)

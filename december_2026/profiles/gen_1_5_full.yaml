@@ -12,6 +12,8 @@
 #   uv run scripts/set_robot.py december_2026/config/robots/gen_1_5   # once per host
 #   scripts/install_ui.sh                                             # once per host, for unreal_ui
 #   sheppy up gen_1_5_full --manifest december_2026/sheppy-manifest.yaml
+# Then the Home and gripper buttons' windows, from a checkout of rammp-kitchen-capability-engines:
+#   tools/home_button/start.sh <go_home image> <docker options>       # its README.md
 #
 # Attended only: this starts a driver that can move the arm (CONTRIBUTING.md).
 # The orchestrator moves nothing itself, but on start and after every action it
@@ -30,6 +32,8 @@
 # stock contact thresholds (#275): expect the arm to stop there until the engines
 # raise them for their contact. The orchestrator waits for engines to register; add
 # one line under `selections` per engine to bring another up.
+# Home (go_home) is there whenever the touchscreen's magnifier is, and its planner doesn't know the
+# microwave or the fridge: never from inside one.
 description: gen_1_5, FULL — gen_1_5 plus the Unreal touchscreen UI, UI bridge, orchestrator, arm control panel and the six GMSL fisheyes
 selections:
   scene_camera: oak_d_pro_w_docker
@@ -66,6 +70,8 @@ selections:
   microwave_grab: microwave_grab_dev
   button_press: button_press_dev
   place_container: place_container_dev
+  # The touchscreen's Home and gripper buttons (the windows are started by hand: the manifest's node).
+  go_home: go_home_dev
   # The hook fridge (experimental): the one that has opened this chair's fridge.
   fridge: fridge_hook
   # Built on the robot, never pulled (the manifest's node says how). Comes up dry

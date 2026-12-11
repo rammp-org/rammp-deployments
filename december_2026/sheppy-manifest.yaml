@@ -2166,7 +2166,7 @@ nodes:
           - /setpoint/gripper
       # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
       # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
-      # pull fails). The daily profile stays on the 0.8.76 pin above.
+      # pull fails). The daily profile stays on the 0.8.79 pin above.
       - id: rammp_feeding_latest
         kind: docker
         container:
@@ -2291,7 +2291,7 @@ nodes:
           - /reset
       # The same engine on the fork's newest build, for trying a merge before it gets a release pin: `:latest`
       # moves on every merge to the fork's main, and prefer_latest pulls it at every start (the cached image if the
-      # pull fails). The daily profile stays on the 0.2.49 pin above.
+      # pull fails). The daily profile stays on the 0.2.52 pin above.
       - id: rammp_drinking_latest
         kind: docker
         container:

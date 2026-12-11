@@ -2276,16 +2276,17 @@ nodes:
           - /perception/object_detections
       # The same orchestrator at a fixed image, for a profile that pins its versions
       # (0_december_2026_demo_launch). rammp-orchestrator has no release yet, so this is the image
-      # its CI built for dev 94c6fa7 (rammp-orchestrator#42, 2026-12-10; CI green): it runs go_home's
-      # actions with nothing selected, for the touchscreen's Home and gripper buttons. It also drops an
-      # object unseen for ten minutes from the world state (#37), a held one too. By digest: what the
-      # sha-94c6fa7c tag points to, and what `:dev` and snorlax's sheppy-orchestrator run (2026-12-11).
+      # its CI built for dev 516ec3c (rammp-orchestrator#44, 2026-12-11; CI green): an object's buttons
+      # show each action's registered label, not its id. Also in it: go_home's actions run with nothing
+      # selected, for the touchscreen's Home and gripper buttons (#42), and an object unseen for ten
+      # minutes, a held one too, drops from the world state (#37). By digest: what the sha-516ec3c4 tag
+      # points to (2026-12-11).
       - id: orchestrator_pinned
         kind: docker
         ros_node_name: rammp_orchestrator
         container:
           <<: *orchestrator_container
-          image: ghcr.io/rammp-org/rammp-orchestrator@sha256:ed68606479d8b2536ac058b5e5c8d51dd4cc4d52caa521a8ecb0d1adf15604df
+          image: ghcr.io/rammp-org/rammp-orchestrator@sha256:34f7ee34a0ce385e4756ea63bd047150bf3594b45622f52a2493b95eabe9c3da
         params: *orchestrator_params
         publishes: *orchestrator_publishes
         subscribes: *orchestrator_subscribes

@@ -19,7 +19,9 @@ december_2026/                    the December 2026 deployment
   config/hosts/jetson-agx-orin/   host tuning and the MIB's time server, for the Jetson
   config/dds/                     the fleet's Cyclone DDS config
 scripts/                          apply a robot's config to a host; validate the manifests; box a chair scan;
-                                  time the engines' runs (the manifest's task_timer node)
+                                  monitor a test session: each engine's task times, its CPU and memory idle
+                                  and busy, what ran, the boards' firmware and the host's DDS traffic (the
+                                  manifest's monitor node), and its web page (monitor_publish.sh)
 ```
 
 Robots in `december_2026`:

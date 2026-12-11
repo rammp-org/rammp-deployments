@@ -793,51 +793,110 @@ nodes:
         subscribes: []
       # No mock: nothing in the graph consumes it.
 
-  - name: task_timer
-    description: Times every engine's runs — how long each task and each of its phases took
+  - name: monitor
+    description: Watches a test session — each engine's task and phase times, its CPU and memory idle and busy, what software ran, the boards' firmware, and the host's DDS traffic
     select: single
-    # scripts/task_timer.py, run from this checkout (its docstring says how a run and a phase are
-    # timed). It only listens, to small messages: each engine's /<engine>/status and its
-    # execute_action status and feedback topics, found in the graph, so an engine added to a
-    # profile is timed with no change here. No camera topic: 3% of one core and 44 MB on snorlax,
-    # 2026-12-08, with eleven engines up.
-    # A folder per day, /home/snorlax/daily/data/task_times/<YYYY-MM-DD>/ (the date a run
-    # started), and under it a folder per session: every start of this node is a new one,
-    # recording, named dry_run_1, dry_run_2, ... (the next number that day). On the host,
-    # scripts/task_timer.sh starts a new session, labels and renames sessions, stops the
-    # recording, and runs this same container when no profile has:
-    #   scripts/task_timer.sh start dry_run_2      (then: stop | label | rename | status | summary)
-    # Three files there, each run appended to them as it ends:
-    # task_times.txt (for reading: a line per task, its phases under it), task_times.csv (a row
-    # per task) and task_phases.csv (a row per phase). Also logged (`sheppy logs task_timer`).
-    # Per-task and per-phase means, on the host:
-    #   python3 scripts/task_timer.py summary /home/snorlax/daily/data/task_times/<YYYY-MM-DD>
-    # (a label's folder for that session; the task_times folder itself for every day together).
-    # The same from a bag the recorder node made (either alternative keeps the topics). The
-    # phases need rammp_orchestrator_interfaces, which this node's image has and the host's ROS 2
-    # does not (there: tasks only):
+    # scripts/monitor.py, run from this checkout (its docstring says what each part records and
+    # where). It moves nothing: it listens to small messages (each engine's status, action status
+    # and progress; /diagnostics), reads the container list and the host's cgroups, and asks the
+    # chair's boards their firmware (a UDP datagram each, never their TCP service link). Engines
+    # are found in the graph, so an engine added to a profile is watched with no change here.
+    # Six parts, each a parameter below, all on; a profile's overrides turn one off:
+    #   timing       how long each task and each of its phases took (scripts/task_timer.py)
+    #   reasons      why a run did not succeed: the engine's answer to the goal (error code,
+    #                suggestions), asked for after the run, and the errors its node logged during
+    #                it, from /rosout (scripts/task_reasons.py); needs timing
+    #   engine_load  each engine container's CPU and memory with its engine's state, flagging an
+    #                engine idle for a minute above idle_cpu_limit (scripts/engine_load.py)
+    #   versions     every container's image, build and build time, the commit it was built from
+    #                where the image says (its OCI labels: an image whose CI sets none shows only
+    #                the build), and any version a /diagnostics value names
+    #   firmware     what the MIB, the HMI and the PACE boards run (version, build time), asked on
+    #                the board network at start and at each new session (scripts/firmware.py), in
+    #                the session's firmware.json. From the host, now: python3 scripts/firmware.py
+    #   network      what DDS asks of the host's network (scripts/network_load.py): UDP datagrams
+    #                and IP fragments a second, the datagrams dropped at a full socket buffer and
+    #                the container whose socket dropped them, each interface's traffic, and in
+    #                the session's network.json the sysctls and Cyclone DDS configuration in
+    #                force, so two sessions with different DDS settings can be compared. It reads
+    #                the kernel's counters and sends nothing. From the host, now:
+    #                python3 scripts/network_load.py now
+    # Its cost: engine_load records this node's own container too, as engine "monitor" (state
+    # "watching"), so every session's engine_load.csv and summary say what watching cost. On
+    # snorlax, 2026-12-10, fourteen engines up, before the network part (% of one core, steady
+    # state): 7.8% and 39 MB with the other five parts on. The node alone, every part off, is
+    # 2.1% and 38 MB (ROS and DDS); on top of that reasons adds 1.9% (/rosout, and a result
+    # client per engine), timing 1.8%, versions 1.2% (most of it /diagnostics), engine_load 0.3%,
+    # and firmware nothing measurable (a few datagrams a session).
+    # Live, on the host: the boards' firmware, and each engine's state, its task and for how long,
+    # its CPU and memory:
+    #   watch -n 5 cat /home/snorlax/daily/data/monitor/now.txt
+    # A folder per session, /home/snorlax/daily/data/monitor/<YYYY-MM-DD>/<label>/ (the day it
+    # began: a session past midnight stays in one folder). Every start of this node is a new one,
+    # recording, named session_1, session_2, ... (the next number that day), or with dry_run
+    # true an official dry run, dry_run_1, dry_run_2, ... scripts/monitor.sh starts a session or
+    # a dry run, labels and renames sessions, stops the recording, summarises, and runs this same
+    # container when no profile has:
+    #   scripts/monitor.sh dry-run      (then: start | stop | label | rename | status | summary)
+    # Two copies of one engine up (a sheppy node and a hand-started one) share its status topic:
+    # a task timed meanwhile may be wrong, so it is flagged and kept out of the summary.
+    # Task times from a bag the recorder node made (either alternative keeps the topics):
     #   python3 scripts/task_timer.py bag /home/snorlax/rammp_bags/force/<start>
     alternatives:
-      # The image is rammp-tools' foxglove, as the recorder: a rammp-base image, which has rclpy
-      # and the message packages the script needs (the engines' action type among them). It runs
-      # as the image's user, so the folder needs no setup (docker creates it).
-      - id: task_timer_docker
+      # rammp-tools' foxglove image, as the recorder: a rammp-base image, with rclpy and the message
+      # packages the script needs (the engines' action type among them). It runs as root, which the
+      # docker socket needs; the folder needs no setup (docker creates it).
+      - id: monitor_docker
         kind: docker
+        ros_node_name: monitor
         container:
           image: ghcr.io/rammp-org/rammp-tools/foxglove:0.3.3
           network_mode: host
           ipc: host
+          # The network part names the container whose socket dropped datagrams by finding the
+          # process that holds the socket open (scripts/network_load.py's socket_container): the
+          # host's processes, and leave to read their open files. It reads, and only when a
+          # socket drops. Without these two, such a socket's container is "unknown".
+          pid: host
+          cap_add: [SYS_PTRACE]
           volumes:
             - ./config/robots/current/cyclonedds.xml:/etc/cyclonedds/robot.xml:ro
-            - ../scripts/task_timer.py:/task_timer.py:ro
-            - /home/snorlax/daily/data/task_times:/task_times
-            # The host's time zone, so start times in the files are local (the image's is UTC).
+            # monitor.py and the parts it imports (task_timer.py, engine_load.py, ...).
+            - ../scripts:/scripts:ro
+            # The container list (engine_load, versions): the script only GETs /containers/json.
+            # A socket mount can't be made read-only, so this is the Docker API whole.
+            - /var/run/docker.sock:/var/run/docker.sock
+            # The containers' CPU and memory (engine_load): the host's cgroup tree, not this
+            # container's own.
+            - /sys/fs/cgroup:/host_cgroup:ro
+            - /home/snorlax/daily/data/monitor:/monitor
+            # The host's time zone, so times in the files are local (the image's is UTC).
             - /etc/localtime:/etc/localtime:ro
           environment:
             CYCLONEDDS_URI: file:///etc/cyclonedds/config.xml,file:///etc/cyclonedds/robot.xml
             ROS_DOMAIN_ID: "0"
-          # -u: each row reaches `sheppy logs` as it is written.
-          command: ["python3", "-u", "/task_timer.py", "--out", "/task_times"]
+          # -u: each task and alert reaches `sheppy logs monitor` as it is written. sheppy appends
+          # `--ros-args --params-file`.
+          command: ["python3", "-u", "/scripts/monitor.py", "--out", "/monitor"]
+        params:
+          timing: true
+          # Why a run failed: the engine's error code and the errors it logged (needs timing).
+          reasons: true
+          engine_load: true
+          versions: true
+          firmware: true
+          # The host's UDP counters and sockets, read through this container's host network.
+          network: true
+          # true: each session is an official dry run, dry_run_<n> (the profile brought up for
+          # dry runs sets it); false: session_<n>. A label given to monitor.sh wins either way.
+          dry_run: false
+          # Where the boards are asked: the board network's broadcast address (the robot's
+          # network.yaml, eno1). Host networking reaches it.
+          board_net: 192.168.4.255
+          # Percent of one core an engine may average over a minute of idle before it is flagged.
+          idle_cpu_limit: 10.0
+          # How often each engine container's CPU and memory is sampled, and now.txt rewritten (s).
+          load_interval_s: 5.0
         publishes: []
         subscribes: []
       # No mock: nothing in the graph consumes it.

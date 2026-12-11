@@ -392,10 +392,15 @@ def test_demo_launch_dev_runs_the_development_image(name):
 DEBUG_OUTPUT = {"record_bag", "mission_frames", "video", "log_dir", "stage_viz_enabled"}
 
 
-def test_demo_launch_dev_differs_only_in_debug_output_and_development_images():
+def test_demo_launch_dev_differs_only_in_debug_output_development_images_and_dry_run():
+    # The monitor's dry_run: the demo launch records official dry runs, the dev profile sessions.
     def rest(profile: dict) -> dict:
         overrides = {
-            node: {k: v for k, v in params.items() if k not in DEBUG_OUTPUT}
+            node: {
+                k: v
+                for k, v in params.items()
+                if k not in DEBUG_OUTPUT and (node, k) != ("monitor", "dry_run")
+            }
             for node, params in profile["overrides"].items()
         }
         return {
@@ -466,4 +471,9 @@ def test_demo_launch_local_is_the_demo_launch_on_local_engine_builds():
     for name in ("orchestrator", "ui_bridge"):
         assert local["selections"][name] == DEV_IMAGES[name][1]
     # The demo launch's overrides exactly: no bags, frames, video, stage view or run folders.
-    assert local["overrides"] == demo["overrides"]
+    # ... and no official dry runs: the demo launch alone has the monitor record dry_run_<n>,
+    # a local build's sessions are session_<n>, as the dev profile's.
+    assert local["overrides"] == {
+        k: v for k, v in demo["overrides"].items() if k != "monitor"
+    }
+    assert demo["overrides"]["monitor"] == {"dry_run": True}

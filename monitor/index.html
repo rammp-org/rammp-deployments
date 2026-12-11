@@ -1,0 +1,470 @@
+<!doctype html>
+<!-- The monitor's page. scripts/monitor_page.py copies it, as it is, next to the data.json it
+     reads (data.enc when the site is encrypted: the key comes in the link, after its #, and
+     never leaves the browser); scripts/monitor_publish.sh puts both on the site. It asks for
+     nothing but that file and its two fonts. Every text from data.json goes through esc() before it is HTML. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAMMP monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a one-day report for the project chat
+   IDEA a lab's run sheet: every attempt plotted, the successes in ink
+   PICTURE strip of dots per task, every run at its time, successes solid, the median marked
+   COLOUR white ground, black ink, one mint field for the headline; night: black, mint ink
+   TYPE Space Grotesk 700 for titles and figures + Inter
+   LAYOUT laptop: mint headline panel left (1/3), run strip right (2/3); phone: panel, then strip */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#111111,#eef7f1);--mute:light-dark(#6b6f6c,#9aa39d);--rule:light-dark(#e3e6e4,#262a27);--field:light-dark(#b8f5d0,#0f2a1c);--fieldink:light-dark(#0b2416,#b8f5d0);--ring:light-dark(#a9aeab,#5c645f);--seg1:light-dark(#111111,#b8f5d0);--seg2:light-dark(#5d625f,#6fa98a)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4vw,46px);font-weight:700}
+h2{font-size:clamp(22px,2.4vw,28px);font-weight:700;margin-bottom:6px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.first{display:grid;grid-template-columns:minmax(0,1fr);gap:0;padding:0}
+@media(min-width:900px){.first{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}}
+.panel{background:var(--field);color:var(--fieldink);padding:clamp(28px,4vw,52px) max(4vw,16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:22px}
+.panel p{margin:0;max-width:34em}
+.big{font-size:clamp(56px,7vw,84px);font-weight:700}
+.big small{font-size:.38em;font-weight:500;letter-spacing:0;display:block;margin-top:6px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:16px 20px;margin-top:auto}
+.figs b{display:block;font:700 26px/1.1 "Space Grotesk",Inter,sans-serif;white-space:nowrap}
+.figs span{font-size:14px}
+.strip{padding:clamp(24px,3vw,44px) max(4vw,16px,env(safe-area-inset-right,0px)) clamp(24px,3vw,44px) max(3vw,16px)}
+.lede{color:var(--mute);margin:0 0 18px;font-size:15px}
+details{margin:0 0 18px}summary{cursor:pointer;color:var(--mute);font-size:15px;margin:0 0 10px}
+pre{overflow-x:auto;font-size:13px;margin:0 0 18px;white-space:pre-wrap}
+.key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute);margin-bottom:12px}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.row{display:grid;grid-template-columns:15.5em minmax(0,1fr) 3.6em;align-items:center;gap:12px;padding-block:5px;border-top:1px solid var(--rule)}
+.row .name{font-size:14px;line-height:1.25}
+.row .name em{font-style:normal;color:var(--mute)}
+.row .tally{font-size:14px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.track{position:relative;height:22px}
+.dot{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:50%}
+.dot.ok{background:var(--ink)}
+.dot.no{border:1.5px solid var(--ring);background:var(--bg)}
+.med{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--fieldink);opacity:.9}
+.med::after{content:"";position:absolute;inset:3px -3px;border-radius:2px;background:color-mix(in srgb,var(--field) 70%,transparent);z-index:-1}
+.axis{display:grid;grid-template-columns:15.5em minmax(0,1fr) 3.6em;gap:12px;border-top:1px solid var(--ink);padding-top:4px}
+.ticks{position:relative;height:20px;font-size:13px;color:var(--mute)}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.ticks span:first-child{transform:none}
+@media(max-width:640px){.row,.axis{grid-template-columns:minmax(0,1fr) 3.2em}.row .name{grid-column:1/-1;margin-bottom:-4px}.axis>div:first-child{display:none}.ticks span:nth-child(even){display:none}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{font-weight:600;text-align:left;border-bottom:1px solid var(--ink);padding:8px 10px;font-size:14px}
+td{border-bottom:1px solid var(--rule);padding:8px 10px;vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.none{color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}}
+.split{display:grid;gap:18px;margin-top:14px}
+.task{display:grid;grid-template-columns:15.5em minmax(0,1fr);gap:12px;align-items:start}
+.task h3{margin:0;font:600 15px/1.3 Inter,sans-serif}
+.task h3 span{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.bar{display:flex;height:30px;border-radius:3px;overflow:hidden}
+.bar div{height:100%;border-right:2px solid var(--bg)}
+.labels{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:13px;color:var(--mute);margin-top:6px}
+.labels b{color:var(--ink);font-weight:600}
+@media(max-width:640px){.task{grid-template-columns:minmax(0,1fr)}}
+.pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:15px}
+.pick select{font:600 16px Inter,sans-serif;color:var(--fieldink);background:transparent;border:1.5px solid var(--fieldink);border-radius:4px;padding:6px 10px;max-width:100%}
+.pick option{color:#111;background:#fff}
+.picks{display:grid;gap:10px}
+#keyForm input,#keyForm button{font:500 16px Inter,sans-serif;color:var(--fieldink);background:transparent;border:1.5px solid var(--fieldink);border-radius:4px;padding:6px 10px;max-width:100%}
+#keyForm button{font-weight:600;cursor:pointer}
+.picks label{min-width:4.2em}
+.pick small{opacity:.8}
+.trend td.cell{white-space:nowrap;font-variant-numeric:tabular-nums}
+.trend td.cell span{color:var(--mute);font-size:13px;margin-left:6px}
+.empty{padding:40px 0;color:var(--mute)}
+.notes{columns:2 22em;column-gap:40px;padding-left:1.1em;margin:10px 0 0}
+.notes li{break-inside:avoid;margin-bottom:10px}
+td.why{font-size:14px;overflow-wrap:anywhere;min-width:16em}
+td.why div{margin-bottom:4px}
+td.why b{font-weight:600}
+td.why .log{color:var(--mute)}
+.mon h3{font:600 15px/1.3 Inter,sans-serif;margin:26px 0 8px}
+.mon .pick select{color:var(--ink);border-color:var(--ink)}
+.mon td.v{font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;overflow-wrap:anywhere;min-width:12em}
+.mon tr.gone td{color:var(--mute)}
+.mon tr.hot td:first-child{box-shadow:inset 3px 0 0 var(--ink)}
+.mon tr.hot td.cpu{font-weight:700}
+.mon .tag{font-size:12px;color:var(--mute);border:1px solid var(--rule);border-radius:9px;padding:0 6px;margin-left:6px;white-space:nowrap}
+.mon th.g{text-align:center;border-left:1px solid var(--rule)}
+.mon td.e,.mon th.e{border-left:1px solid var(--rule)}
+</style>
+</head>
+<body>
+<section class="first wrap">
+  <div class="panel">
+    <h1 id="title">Dry run task times</h1>
+    <div class="picks">
+      <div class="pick"><label for="day">Day</label><select id="day" disabled><option>Loading…</option></select></div>
+      <div class="pick"><label for="session">Session</label><select id="session" disabled></select></div>
+      <small id="updated"></small>
+    </div>
+    <div class="big" id="okBig"></div>
+    <p id="panelText"></p>
+    <div class="figs" id="figs"></div>
+    <form class="pick" id="keyForm" hidden><label for="key">Key</label><input id="key" type="password" autocomplete="off" size="24"><button>Open</button></form>
+  </div>
+  <div class="strip">
+    <h2>Every attempt, by task</h2>
+    <p class="lede">Each dot is one run, placed at how long it took. The line marks the median successful run.</p>
+    <div class="key"><span><i style="background:var(--ink)"></i>Succeeded</span><span><i style="border:1.5px solid var(--ring)"></i>Did not succeed</span><span>Right column: succeeded / runs</span></div>
+    <div id="rows"></div>
+    <div class="axis"><div></div><div class="ticks" id="ticks"></div><div></div></div>
+  </div>
+</section>
+
+<section class="band"><div class="wrap">
+  <h2>Successful runs, task by task</h2>
+  <p class="lede">Times are from the engine starting the task to it finishing, so they include time spent waiting for taps on the touchscreen.</p>
+  <div class="scroll"><table>
+    <thead><tr><th>Task</th><th class="n">Runs</th><th class="n">Succeeded</th><th class="n">Median</th><th class="n">Fastest</th><th class="n">Slowest</th></tr></thead>
+    <tbody id="table"></tbody>
+  </table></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Where the time goes in a successful run</h2>
+  <p class="lede">One successful run per task, the one closest to that task's median, split into the phases the engine reported. Phase names are the engines' own.</p>
+  <div class="split" id="split"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Why runs did not succeed</h2>
+  <p class="lede">Each run that did not succeed, newest first: what its engine answered, and the errors it logged during the run. A run with neither shows only its outcome.</p>
+  <div class="scroll"><table><thead><tr><th>Started</th><th>Task</th><th class="n">After</th><th>Outcome</th><th>Why</th></tr></thead><tbody id="why"></tbody></table></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>Over time</h2>
+  <p class="lede">Each day's attempts and successes, then each task's median successful time by day, with succeeded / runs beside it.</p>
+  <div class="scroll"><table class="trend"><thead id="trendHead"></thead><tbody id="trendBody"></tbody></table></div>
+</div></section>
+
+<section class="band mon" style="padding-top:0"><div class="wrap">
+  <h2>What was running</h2>
+  <p class="lede">Per session: the builds that ran, and how much of a processor core each engine used while it had nothing to do.</p>
+  <div class="pick" id="monPick" hidden><label for="monSession">Session</label><select id="monSession"></select><small id="monWhen"></small></div>
+  <div id="monBody"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <h2>How to read these numbers</h2>
+  <ul class="notes" id="notes"></ul>
+</div></section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = s => s < 59.5 ? `${Math.round(s)} s` : `${Math.floor(Math.round(s) / 60)}:${String(Math.round(s) % 60).padStart(2, "0")}`;
+const median = a => { const b = [...a].sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+const nice = t => String(t).replace(" / ", " · ").replace(/_/g, " ");
+const longDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long" });
+const shortDay = d => new Date(d + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short" });
+
+function summarise(doc) {
+  const tasks = {};
+  for (const r of doc.runs || []) (tasks[r.t] ??= []).push(r);
+  return Object.entries(tasks).map(([t, rs]) => {
+    const ok = rs.filter(r => r.o === "succeeded").map(r => Number(r.d));
+    return { t, rs, ok, med: ok.length ? median(ok) : null };
+  }).sort((a, b) => b.ok.length - a.ok.length || b.rs.length - a.rs.length || a.t.localeCompare(b.t));
+}
+
+function message(text) {
+  for (const id of ["rows", "table", "split", "why", "trendBody", "notes", "figs", "ticks", "trendHead"]) $(id).textContent = "";
+  $("okBig").textContent = "";
+  $("panelText").textContent = text;
+}
+
+function renderDay(doc) {
+  const runs = doc.runs || [], list = summarise(doc);
+  $("title").textContent = `Task times, ${longDay(doc.day)}`;
+  $("updated").textContent = doc.updated ? `Records up to ${new Date(doc.updated).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "";
+  if (!runs.length) { message(session ? "No task ran in this session." : "No runs recorded on this day."); return; }
+  const okN = runs.filter(r => r.o === "succeeded").length;
+  $("okBig").innerHTML = `${okN} of ${runs.length}<small>tasks succeeded</small>`;
+  const withOk = list.filter(x => x.ok.length);
+  const best = withOk[0];
+  $("panelText").textContent = `${withOk.length} of ${list.length} tasks finished at least once.` +
+    (best ? ` Most dependable: ${nice(best.t)}, ${best.ok.length} of ${best.rs.length}.` : "");
+  $("figs").innerHTML = withOk.slice(0, 4).map(x => `<div><b>${fmt(x.med)}</b><span>${esc(nice(x.t))}</span></div>`).join("");
+
+  const max = Math.max(60, Math.ceil(Math.max(...runs.map(r => Number(r.d))) / 60) * 60);
+  const pct = s => (s / max) * 100;
+  $("rows").innerHTML = list.map(x => {
+    const [eng, act = ""] = x.t.split(" / ");
+    const dots = x.rs.map(r => `<span class="dot ${r.o === "succeeded" ? "ok" : "no"}" style="left:${pct(Number(r.d))}%" title="${esc(r.s)} ${esc(r.at)}, ${esc(fmt(Number(r.d)))}, ${esc(r.o)}"></span>`).join("");
+    const med = x.med === null ? "" : `<span class="med" style="left:${pct(x.med)}%" title="median ${fmt(x.med)}"></span>`;
+    return `<div class="row"><div class="name">${esc(eng.replace(/_/g, " "))} <em>${esc(act.replace(/_/g, " "))}</em></div><div class="track">${med}${dots}</div><div class="tally">${x.ok.length} / ${x.rs.length}</div></div>`;
+  }).join("");
+  const step = max > 300 ? 60 : 30, ticks = [];
+  for (let s = 0; s <= max; s += step) ticks.push(`<span style="left:${pct(s)}%">${s === 0 ? "0" : fmt(s)}</span>`);
+  $("ticks").innerHTML = ticks.join("");
+
+  $("table").innerHTML = list.map(x => {
+    const cells = x.ok.length
+      ? `<td class="n">${fmt(x.med)}</td><td class="n">${fmt(Math.min(...x.ok))}</td><td class="n">${fmt(Math.max(...x.ok))}</td>`
+      : `<td class="n none">–</td><td class="n none">–</td><td class="n none">–</td>`;
+    return `<tr><td>${esc(nice(x.t))}</td><td class="n">${x.rs.length}</td><td class="n">${x.ok.length}</td>${cells}</tr>`;
+  }).join("");
+
+  const typical = doc.typical || {};
+  const order = list.map(x => x.t).filter(t => typical[t] && (typical[t].phases || []).length);
+  $("split").innerHTML = order.length ? order.map(t => {
+    const run = typical[t], sum = run.phases.reduce((a, p) => a + Number(p[1]), 0) || 1;
+    const segs = run.phases.map((p, i) => `<div style="width:${(Number(p[1]) / sum) * 100}%;background:var(${i % 2 ? "--seg2" : "--seg1"})" title="${esc(p[0])}: ${esc(fmt(Number(p[1])))}"></div>`).join("");
+    const top = [...run.phases].sort((a, b) => b[1] - a[1]).slice(0, 3).map(p => p[0]);
+    const labels = run.phases.map(p => top.includes(p[0]) ? `<span><b>${esc(p[0])}</b> ${esc(fmt(Number(p[1])))}</span>` : `<span>${esc(p[0])} ${esc(fmt(Number(p[1])))}</span>`).join("");
+    return `<div class="task"><h3>${esc(nice(t))}<span>${fmt(Number(run.d))} total · ${esc(run.s)}, ${esc(run.at)}</span></h3><div><div class="bar">${segs}</div><div class="labels">${labels}</div></div></div>`;
+  }).join("") : `<p class="lede">No successful run with phases here.</p>`;
+
+  const failed = runs.filter(r => r.o !== "succeeded").reverse();
+  $("why").innerHTML = failed.length ? failed.map(r => {
+    const why = (r.reasons || []).map(([source, text]) => source === "log"
+      ? `<div class="log">${esc(text)}</div>`
+      : `<div><b>${esc(source === "suggestion" ? "Suggests: " : "")}</b>${source === "result" ? `<b>${esc(text)}</b>` : esc(text)}</div>`).join("");
+    return `<tr><td class="n">${esc(r.s)} ${esc(r.at)}</td><td>${esc(nice(r.t))}</td><td class="n">${esc(fmt(Number(r.d)))}</td><td>${esc(String(r.o).replace(/_/g, " "))}</td><td class="why${why ? "" : " none"}">${why || "–"}</td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="none">Every run succeeded.</td></tr>`;
+
+  const sess = (doc.sessions || []).map(s => `${esc(s.s)} ${esc(String(s.first).slice(11))}–${esc(String(s.last).slice(11))} (${esc(s.n)} runs)`).join("; ");
+  const notes = [
+    `<b>Sessions.</b> ${sess || "–"}. Times are when each run started; a session that runs past midnight stays on the day it began.`,
+    `<b>“Did not succeed”</b> covers a Stop or cancel from the touchscreen as well as a real failure: the engines report both the same way.`,
+    `<b>Waiting counts.</b> A run's time is from the engine starting the task to it finishing, including any wait for a tap on the touchscreen.`,
+    `<b>False entries removed.</b> ${esc(doc.removed || 0)} entries under 2 s with no outcome were dropped. A second copy of an engine running at the same time makes these.`,
+    `<b>Small samples.</b> A task with one success shows that one run, not a typical figure.`,
+    `<b>Two copies.</b> ${esc(runs.filter(r => r.copies).length)} runs here were timed while two copies of their engine were up, so their times may be another copy's.`,
+    `<b>Source.</b> The monitor node on snorlax (before it, the task timer), one folder per session. scripts/monitor_publish.sh in rammp-deployments puts the records here.`,
+  ];
+  $("notes").innerHTML = notes.map(n => `<li>${n}</li>`).join("");
+}
+
+function renderTrend(docs) {
+  const days = docs.map(d => d.day);
+  const per = docs.map(d => summarise(d));
+  const tasks = [...new Set(per.flatMap(l => l.map(x => x.t)))].sort();
+  $("trendHead").innerHTML = `<tr><th>Task</th>${days.map(d => `<th>${esc(shortDay(d))}</th>`).join("")}</tr>`;
+  const total = `<tr><td><b>All tasks</b></td>${docs.map(d => {
+    const n = (d.runs || []).length, ok = (d.runs || []).filter(r => r.o === "succeeded").length;
+    return `<td class="cell"><b>${n ? Math.round(100 * ok / n) : 0}%</b><span>${ok} / ${n}</span></td>`;
+  }).join("")}</tr>`;
+  $("trendBody").innerHTML = total + tasks.map(t => `<tr><td>${esc(nice(t))}</td>${per.map(l => {
+    const x = l.find(y => y.t === t);
+    if (!x) return `<td class="cell none">–</td>`;
+    return `<td class="cell">${x.med === null ? "–" : fmt(x.med)}<span>${x.ok.length} / ${x.rs.length}</span></td>`;
+  }).join("")}</tr>`).join("");
+}
+
+// --- What was running: the `monitor` collection, one document per session ---------------
+let mon = [], monChosen = null;
+const one = x => x == null ? "–" : Number(x).toFixed(1);
+const whole = x => x == null ? "–" : Math.round(Number(x));
+const shortImage = v => String(v).replace(/ghcr\.io\/rammp-org\//g, "").replace(/^sha256:[0-9a-f]+/, "(untagged)");
+function imageParts(version) {
+  const m = /^(.*?) \(([0-9a-f]{12})\)(?:, built ([^,]+))?(?:, commit (.+))?$/.exec(String(version));
+  return m ? { image: shortImage(m[1]), id: m[2], built: m[3] || "", commit: m[4] || "" } : { image: String(version), id: "", built: "", commit: "" };
+}
+function renderMonitor() {
+  const list = mon.filter(m => m.day === chosen).sort((a, b) => String(a.first).localeCompare(String(b.first)));
+  if (!list.length) {
+    $("monPick").hidden = true;
+    $("monBody").innerHTML = `<p class="lede">No monitor records for this day. Builds and engine load are recorded from the first session the monitor runs in.</p>`;
+    return;
+  }
+  const m = list.find(x => x.label === monChosen) || list[list.length - 1];
+  monChosen = m.label;
+  $("monPick").hidden = false;
+  $("monSession").innerHTML = list.map(x => `<option value="${esc(x.label)}"${x.label === m.label ? " selected" : ""}>${esc(x.label)}</option>`).join("");
+  $("monWhen").textContent = `${String(m.first).slice(11, 16)} to ${String(m.last).slice(11, 16)}`;
+  const limit = Number(m.idle_cpu_limit) || 10, parts = [];
+  const versions = m.versions || [], load = m.load || [];
+
+  if (m.differs) {
+    const what = m.differs.what || [];
+    parts.push(`<h3>Builds that differ from ${esc(m.differs.from)}</h3>`);
+    parts.push(what.length
+      ? `<div class="scroll"><table><thead><tr><th>What</th><th>Then</th><th>In this session</th></tr></thead><tbody>${what.map(d =>
+          `<tr><td>${esc(d.name)}</td><td class="v none">${esc(d.was ? shortImage(d.was) : "not running")}</td><td class="v">${esc(d.now ? shortImage(d.now) : "not running")}</td></tr>`).join("")}</tbody></table></div>`
+      : `<p class="lede">The same builds as that session.</p>`);
+  }
+  const boards = versions.filter(v => v.kind === "firmware");
+  if (boards.length) {
+    parts.push(`<h3>Firmware</h3><div class="scroll"><table><thead><tr><th>Board</th><th>Version</th></tr></thead><tbody>${boards.map(v =>
+      `<tr><td>${esc(v.name)}</td><td class="v">${esc(v.version)}</td></tr>`).join("")}</tbody></table></div>`);
+  }
+  const hot = load.filter(e => e.idle && Number(e.idle.cpu) > limit);
+  if (load.length) {
+    const rows = [...hot, ...load.filter(e => !hot.includes(e))].map(e => {
+      const i = e.idle, b = e.busy;
+      return `<tr class="${hot.includes(e) ? "hot" : ""}"><td>${esc(String(e.engine).replace(/_/g, " "))} <span class="tag">${esc(e.container)}</span></td>` +
+        `<td class="n e">${i ? whole(i.min) : "–"}</td><td class="n cpu">${i ? one(i.cpu) : "–"}</td><td class="n">${i ? one(i.p95) : "–"}</td><td class="n">${i ? one(i.max) : "–"}</td><td class="n">${i ? `${whole(i.mem_low)}–${whole(i.mem_high)}` : "–"}</td>` +
+        `<td class="n e">${b ? whole(b.min) : "–"}</td><td class="n">${b ? one(b.cpu) : "–"}</td><td class="n">${b ? one(b.max) : "–"}</td><td class="n">${b ? whole(b.mem) : "–"}</td></tr>`;
+    }).join("");
+    parts.push(`<h3>Engine load</h3><p class="lede">${hot.length ? `${hot.length} of ${load.length} containers idled above ${limit}% of a core (marked, first).` : `No container idled above ${limit}% of a core.`} CPU is the mean % of one core, sampled every 5 s; min is minutes sampled. Idle memory is lowest–highest: growth while idle is a leak. A container's start-up counts as idle.</p>` +
+      `<div class="scroll"><table><thead><tr><th></th><th class="g" colspan="5">Idle</th><th class="g" colspan="4">Busy</th></tr>` +
+      `<tr><th>Engine</th><th class="n e">Min</th><th class="n">CPU %</th><th class="n">p95</th><th class="n">Max</th><th class="n">Mem MB</th><th class="n e">Min</th><th class="n">CPU %</th><th class="n">Max</th><th class="n">Mem MB</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+  }
+  const net = m.network;
+  if (net) {
+    const count = n => Number(n || 0).toLocaleString("en-US");
+    const lost = [
+      ["Dropped at a full receive buffer", net.rcvbuf_drops, `${Number(net.rcvbuf_drop_pct).toFixed(3)}% of datagrams in, in ${net.drop_intervals} of ${net.intervals} intervals. Cyclone's SocketReceiveBufferSize, capped by net.core.rmem_max.`],
+      ["Datagrams lost to a lost fragment", net.reasm_fails, "One IP fragment missing loses the whole datagram: MaxMessageSize and FragmentSize against the interface's MTU."],
+      ["Send-buffer errors", net.sndbuf_errors, "A writer faster than its socket drains: SocketSendBufferSize, net.core.wmem_max."],
+      ["Dropped before any socket", net.softnet_drops, `The kernel's per-CPU backlog was full (net.core.netdev_max_backlog). Receive processing ran out of budget ${count(net.softnet_squeezed)} times.`],
+    ];
+    const clean = lost.every(l => !Number(l[1]));
+    parts.push(`<h3>Network</h3><p class="lede">${clean ? "Nothing was dropped." : `${count(net.rcvbuf_drops)} datagrams were dropped at a full receive buffer.`} ` +
+      `UDP in: ${count(net.udp_in_s)} datagrams a second on average (p95 ${count(net.udp_in_p95)}, peak ${count(net.udp_in_peak)}); out: ${count(net.udp_out_s)}. IP fragments in: ${count(net.frags_in_s)} a second.` +
+      `${net.nodes ? ` At most ${count(net.nodes)} nodes, ${count(net.topics)} topics and ${count(net.udp_sockets)} UDP sockets.` : ""} Read from the host's counters every 5 s, over ${whole(net.minutes)} min.</p>` +
+      `<div class="scroll"><table><thead><tr><th>Lost</th><th class="n">Count</th><th>What it speaks to</th></tr></thead><tbody>${lost.map(l =>
+        `<tr class="${Number(l[1]) ? "hot" : ""}"><td>${esc(l[0])}</td><td class="n">${count(l[1])}</td><td>${esc(l[2])}</td></tr>`).join("")}</tbody></table></div>`);
+    if ((net.dropping || []).length) {
+      parts.push(`<p class="lede">Whose sockets dropped, and the receive buffer the socket really had:</p><div class="scroll"><table><thead><tr><th>Container</th><th class="n">Drops</th><th class="n">Intervals</th><th class="n">Buffer KB</th></tr></thead><tbody>${net.dropping.map(d =>
+        `<tr><td>${esc(d.container)}</td><td class="n">${count(d.drops)}</td><td class="n">${count(d.intervals)}</td><td class="n">${Number(d.rcvbuf_kb) ? count(d.rcvbuf_kb) : "not known"}</td></tr>`).join("")}</tbody></table></div>`);
+    }
+    if ((net.interfaces || []).length) {
+      parts.push(`<div class="scroll"><table><thead><tr><th>Interface</th><th class="n">MTU</th><th class="n">In Mbit/s</th><th class="n">Peak</th><th class="n">Out Mbit/s</th><th class="n">Peak</th><th class="n">Multicast in /s</th><th class="n">Drops</th><th class="n">Errors</th></tr></thead><tbody>${net.interfaces.map(i =>
+        `<tr class="${Number(i.drops) || Number(i.errors) ? "hot" : ""}"><td>${esc(i.interface)}</td><td class="n">${esc((net.mtu || {})[i.interface] || "–")}</td><td class="n">${Number(i.rx_mbit).toFixed(2)}</td><td class="n">${one(i.rx_peak)}</td><td class="n">${Number(i.tx_mbit).toFixed(2)}</td><td class="n">${one(i.tx_peak)}</td><td class="n">${whole(i.multicast_s)}</td><td class="n">${count(i.drops)}</td><td class="n">${count(i.errors)}</td></tr>`).join("")}</tbody></table></div>`);
+    }
+    const sysctls = Object.entries(net.sysctls || {}), files = Object.entries(net.cyclonedds || {}).filter(f => f[1]);
+    if (sysctls.length || files.length) {
+      parts.push(`<details><summary>The settings this session ran under</summary>` +
+        (sysctls.length ? `<div class="scroll"><table><thead><tr><th>Host setting</th><th>Value</th></tr></thead><tbody>${sysctls.map(s =>
+          `<tr><td class="v">${esc(s[0])}</td><td class="v">${esc(s[1])}</td></tr>`).join("")}</tbody></table></div>` : "") +
+        files.map(f => `<p class="lede">${esc(f[0])}</p><pre class="v">${esc(f[1])}</pre>`).join("") + `</details>`);
+    }
+  }
+  const containers = versions.filter(v => v.kind === "container");
+  if (containers.length) {
+    parts.push(`<h3>Containers</h3><p class="lede">Everything that was up at any time in the session, with its last build. A commit shows only where the image states one.</p>` +
+      `<div class="scroll"><table><thead><tr><th>Container</th><th>Image</th><th>Image id</th><th>Built</th><th>Commit</th></tr></thead><tbody>${containers.map(v => {
+        const p = imageParts(v.version);
+        return `<tr class="${v.gone ? "gone" : ""}"><td>${esc(v.name)}${v.gone ? `<span class="tag">stopped</span>` : ""}</td><td class="v">${esc(p.image)}</td><td class="v">${esc(p.id)}</td><td>${esc(p.built)}</td><td class="v">${esc(p.commit)}</td></tr>`;
+      }).join("")}</tbody></table></div>`);
+  }
+  $("monBody").innerHTML = parts.join("") || `<p class="lede">This session recorded no builds or engine load.</p>`;
+}
+$("monSession").addEventListener("change", e => { monChosen = e.target.value; renderMonitor(); });
+
+// --- The records: data.json (scripts/monitor_page.py), shaped into what the page draws ----
+let data = null, docs = [], chosen = null, session = null;
+try { chosen = new URLSearchParams(location.search).get("day") || localStorage.getItem("taskTimesDay"); } catch {}
+
+// A day's runs (one session's when a label is given) with, per task, the successful run
+// closest to its median that has phases. Entries under 2 s with no outcome are a second copy
+// of an engine starting up, not runs: dropped, and counted.
+function toDoc(day, label) {
+  const sessions = day.sessions.filter(s => !label || s.label === label);
+  const runs = [];
+  let removed = 0;
+  for (const s of sessions) for (const r of s.runs) {
+    if (r.outcome === "unknown" && r.duration_s < 2) { removed++; continue; }
+    runs.push({ t: `${r.engine} / ${r.action}`, d: r.duration_s, o: r.outcome, s: s.label, at: String(r.start).slice(11, 16), phases: r.phases || [], copies: r.copies, reasons: r.reasons });
+  }
+  const typical = {};
+  for (const x of summarise({ runs })) {
+    const ok = x.rs.filter(r => r.o === "succeeded" && r.phases.length);
+    if (x.med === null || !ok.length) continue;
+    const run = ok.reduce((a, r) => Math.abs(r.d - x.med) < Math.abs(a.d - x.med) ? r : a);
+    typical[x.t] = { phases: run.phases, d: run.d, s: run.s, at: run.at };
+  }
+  return {
+    day: day.day, updated: data.updated, runs, typical, removed,
+    sessions: sessions.map(s => ({ s: s.label, first: String(s.first).slice(0, 16).replace("T", " "), last: String(s.last).slice(0, 16).replace("T", " "), n: s.runs.length })),
+  };
+}
+
+function show() {
+  if (!data || !data.days.length) { message("Nothing recorded yet."); return; }
+  if (!data.days.some(d => d.day === chosen)) chosen = data.days[data.days.length - 1].day;
+  const day = data.days.find(d => d.day === chosen);
+  if (!day.sessions.some(s => s.label === session)) session = null;
+  $("day").innerHTML = [...data.days].reverse().map(d => `<option value="${esc(d.day)}"${d.day === chosen ? " selected" : ""}>${esc(longDay(d.day))}</option>`).join("");
+  $("session").innerHTML = `<option value="">All ${day.sessions.length} sessions</option>` + [...day.sessions].reverse().map(s =>
+    `<option value="${esc(s.label)}"${s.label === session ? " selected" : ""}>${esc(s.label)} · ${esc(String(s.first).slice(11, 16))}</option>`).join("");
+  $("day").disabled = $("session").disabled = false;
+  renderDay(toDoc(day, session));
+  renderTrend(docs);
+  renderMonitor();
+}
+
+$("day").addEventListener("change", e => {
+  chosen = e.target.value;
+  session = monChosen = null;
+  try { localStorage.setItem("taskTimesDay", chosen); } catch {}
+  show();
+});
+$("session").addEventListener("change", e => {
+  session = e.target.value || null;
+  monChosen = session;
+  show();
+});
+
+// data.enc (scripts/monitor_page.py: encrypt says how it is laid out) with the key the link
+// carries after its #, or the one this browser opened the page with before. Null: no key, or
+// not this file's.
+const KEY_ROUNDS = 100000, MAC_LABEL = "rammp-monitor-mac:";
+let keyText = decodeURIComponent(location.hash.slice(1));
+try { keyText = keyText || localStorage.getItem("monitorKey") || ""; } catch {}
+
+async function decrypt(sealed) {
+  if (!keyText || sealed.length < 48) return null;
+  const text = new TextEncoder(), body = sealed.slice(0, -32);
+  const macKey = await crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", text.encode(MAC_LABEL + keyText)), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  if (!await crypto.subtle.verify("HMAC", macKey, sealed.slice(-32), body)) return null;
+  const secret = await crypto.subtle.importKey("raw", text.encode(keyText), "PBKDF2", false, ["deriveBits"]);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: body.slice(8, 16), iterations: KEY_ROUNDS, hash: "SHA-256" }, secret, 384));
+  const aes = await crypto.subtle.importKey("raw", bits.slice(0, 32), "AES-CBC", false, ["decrypt"]);
+  const packed = await crypto.subtle.decrypt({ name: "AES-CBC", iv: bits.slice(32) }, aes, body.slice(16));
+  const plain = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return JSON.parse(await new Response(plain).text());
+}
+
+// The records: data.enc where the site is encrypted, else data.json.
+async function load() {
+  const sealed = await fetch("data.enc", { cache: "no-store" });
+  if (sealed.ok) {
+    const found = await decrypt(new Uint8Array(await sealed.arrayBuffer()));
+    if (found) { try { localStorage.setItem("monitorKey", keyText); } catch {} }
+    return found;
+  }
+  const plain = await fetch("data.json", { cache: "no-store" });
+  if (!plain.ok) throw new Error(`data.json: ${plain.status}`);
+  return plain.json();
+}
+
+$("keyForm").addEventListener("submit", e => {
+  e.preventDefault();
+  location.hash = encodeURIComponent($("key").value.trim());
+  location.reload();
+});
+
+message("Loading…");
+load().then(found => {
+  if (!found) {
+    message(keyText ? "That key does not open these records. Paste the key, or open the link you were sent." : "These records are private. Open the link you were sent, or paste its key.");
+    $("keyForm").hidden = false;
+    return;
+  }
+  data = found;
+  docs = data.days.map(d => toDoc(d, null));
+  mon = data.days.flatMap(d => d.sessions.filter(s => s.versions.length || s.load.length || s.network).map(s => ({ ...s, day: d.day, idle_cpu_limit: data.idle_cpu_limit })));
+  show();
+}).catch(e => message(`The records could not be loaded (${e.message}).`));
+}
+</script>
+</body>
+</html>

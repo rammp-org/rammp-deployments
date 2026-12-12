@@ -1777,8 +1777,9 @@ nodes:
       # base_frame -> camera when the tree has no such link.
       #
       # Diverges from the fragment: the Cyclone config, as for the other perception nodes, and the node's own
-      # defaults for depth_topic (the Gemini's, as for object_lifter) and camera_extrinsic; the fragment's
-      # flatbot values are not used (profiles/flatbot.yaml).
+      # default for camera_extrinsic. depth_topic is the scene OAK's (depth/image_rect_raw), the camera every
+      # profile selects, so the node gets depth when launched without a profile; with the Gemini set it to
+      # /scene_camera/depth/image_raw.
       - id: odom3d
         kind: docker
         container: &odom3d_container
@@ -1795,7 +1796,7 @@ nodes:
             HOME: /tmp
         params: &odom3d_params
           detections_topic: /perception/object_detections_raw
-          depth_topic: /scene_camera/depth/image_raw
+          depth_topic: /scene_camera/depth/image_rect_raw
           camera_info_topic: /scene_camera/color/camera_info
           output_topic: /perception/object_detections
           odom_frame: odom
@@ -1809,7 +1810,7 @@ nodes:
           - /perception/table_clear
         subscribes: &odom3d_subscribes
           - /perception/object_detections_raw
-          - /scene_camera/depth/image_raw
+          - /scene_camera/depth/image_rect_raw
           - /scene_camera/color/camera_info
           - /tf
           - /tf_static

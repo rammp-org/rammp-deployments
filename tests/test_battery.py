@@ -8,9 +8,13 @@ No ROS: battery_logger.py imports rclpy only in main(), and the host script is c
 from __future__ import annotations
 
 import csv
+import json
 import re
+import sys
+import types
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -65,6 +69,183 @@ def test_logger_row_is_what_the_report_reads(tmp_path):
     sample = report.parse_row(row)
     assert sample.t == pytest.approx(when.timestamp())
     assert sample.local == when
+
+
+def control_msg(estopped=False, sec=1764511200, nanosec=250_000_000):
+    """A stand-in for rammp_common_interfaces/msg/ControlStatus, as the MIB fills it."""
+    return SimpleNamespace(
+        header=SimpleNamespace(stamp=SimpleNamespace(sec=sec, nanosec=nanosec)),
+        arbitration_enabled=True,
+        estopped=estopped,
+        owned=True,
+        owner_id="joystick",
+        generation=7,
+        rejected_count=3,
+    )
+
+
+def test_control_record_has_the_message_and_its_receive_time():
+    when = datetime(2026, 12, 3, 12, 0, 0, 500000, tzinfo=EST)
+    record = logger.control_record(when, control_msg(estopped=True))
+    assert record == {
+        "time_local": "2026-12-03T12:00:00.500-05:00",
+        "unix_s": round(when.timestamp(), 3),
+        "mib_stamp_s": 1764511200.25,
+        "arbitration_enabled": True,
+        "estopped": True,
+        "owned": True,
+        "owner_id": "joystick",
+        "generation": 7,
+        "rejected_count": 3,
+    }
+    assert json.loads(json.dumps(record)) == record
+
+
+def test_control_file_is_written_whole_and_at_most_once_a_second(tmp_path):
+    path = tmp_path / logger.CONTROL_FILE
+    latest = logger.LatestFile(path)
+    assert latest.offer({"estopped": False, "n": 1}, 100.0)
+    assert not latest.offer({"estopped": True, "n": 2}, 100.4)  # held
+    assert json.loads(path.read_text())["n"] == 1
+    assert not latest.flush(100.9)
+    assert latest.flush(101.0)  # the timer tick writes the held one
+    assert json.loads(path.read_text()) == {"estopped": True, "n": 2}
+    assert not latest.flush(105.0)  # nothing new
+    assert not latest.tmp.exists()
+    assert [p.name for p in tmp_path.iterdir()] == [logger.CONTROL_FILE]
+
+
+def test_control_file_replaces_the_last_one_in_one_rename(tmp_path, monkeypatch):
+    path = tmp_path / logger.CONTROL_FILE
+    path.write_text('{"n": 0}\n')
+    renames = []
+    real = logger.os.replace
+
+    def spy(src, dst):
+        # The new file is complete before it takes the name; the old one is whole until then.
+        assert json.loads(Path(src).read_text()) == {"n": 1}
+        assert json.loads(Path(dst).read_text()) == {"n": 0}
+        renames.append((Path(src).name, Path(dst).name))
+        real(src, dst)
+
+    monkeypatch.setattr(logger.os, "replace", spy)
+    logger.LatestFile(path).offer({"n": 1}, 0.0)
+    assert renames == [(logger.CONTROL_FILE + ".tmp", logger.CONTROL_FILE)]
+
+
+class FakeNode:
+    def __init__(self):
+        self.subscriptions = []
+        self.timers = []
+        self.warnings = []
+        self.errors = []
+
+    def create_subscription(self, msg_type, topic, callback, qos):
+        self.subscriptions.append((msg_type, topic, callback, qos))
+
+    def create_timer(self, period, callback):
+        self.timers.append((period, callback))
+
+    def get_logger(self):
+        return SimpleNamespace(
+            info=lambda *_: None, error=self.errors.append, warning=self.warnings.append
+        )
+
+    def destroy_node(self):
+        pass
+
+
+@pytest.fixture
+def fake_ros(monkeypatch):
+    """Just enough rclpy for main() to subscribe and return: spin() raises KeyboardInterrupt."""
+    node = FakeNode()
+    rclpy = types.ModuleType("rclpy")
+    rclpy.init = lambda: None
+    rclpy.ok = lambda: False
+    rclpy.create_node = lambda name: node
+
+    def spin(_):
+        raise KeyboardInterrupt
+
+    rclpy.spin = spin
+    executors = types.ModuleType("rclpy.executors")
+    executors.ExternalShutdownException = RuntimeError
+    qos = types.ModuleType("rclpy.qos")
+    qos.QoSProfile = lambda **kw: kw
+    qos.ReliabilityPolicy = SimpleNamespace(
+        RELIABLE="reliable", BEST_EFFORT="best_effort"
+    )
+    qos.DurabilityPolicy = SimpleNamespace(VOLATILE="volatile")
+    sensor = types.ModuleType("sensor_msgs.msg")
+    sensor.BatteryState = "BatteryState"
+    for name, module in {
+        "rclpy": rclpy,
+        "rclpy.executors": executors,
+        "rclpy.qos": qos,
+        "sensor_msgs": types.ModuleType("sensor_msgs"),
+        "sensor_msgs.msg": sensor,
+    }.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    monkeypatch.setattr(logger.signal, "signal", lambda *_: None)
+    return node
+
+
+def fake_interfaces(monkeypatch):
+    msgs = types.ModuleType("rammp_common_interfaces.msg")
+    msgs.ControlStatus = "ControlStatus"
+    package = types.ModuleType("rammp_common_interfaces")
+    monkeypatch.setitem(sys.modules, "rammp_common_interfaces", package)
+    monkeypatch.setitem(sys.modules, "rammp_common_interfaces.msg", msgs)
+
+
+def run_main(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "argv", ["battery_logger.py", "--dir", str(tmp_path)])
+    assert logger.main() == 0
+
+
+def test_logger_logs_the_battery_alone_without_the_interfaces(
+    fake_ros, monkeypatch, tmp_path
+):
+    # None in sys.modules makes the import raise ImportError, as with no interfaces sourced.
+    monkeypatch.setitem(sys.modules, "rammp_common_interfaces", None)
+    monkeypatch.setitem(sys.modules, "rammp_common_interfaces.msg", None)
+    run_main(monkeypatch, tmp_path)
+    (battery,) = fake_ros.subscriptions
+    assert battery[:2] == ("BatteryState", "/base/battery_state")
+    assert battery[3]["reliability"] == "reliable"
+    assert "/base/control_status" in fake_ros.warnings[0]
+    assert fake_ros.timers == []
+
+
+def test_logger_keeps_the_latest_control_status_with_the_interfaces(
+    fake_ros, monkeypatch, tmp_path
+):
+    fake_interfaces(monkeypatch)
+    run_main(monkeypatch, tmp_path)
+    battery, control = fake_ros.subscriptions
+    assert battery[:2] == ("BatteryState", "/base/battery_state")
+    assert control[:2] == ("ControlStatus", "/base/control_status")
+    assert control[3] == {
+        "depth": 1,
+        "reliability": "best_effort",
+        "durability": "volatile",
+    }
+    assert fake_ros.warnings == []
+    control[2](control_msg(estopped=True))
+    written = json.loads((tmp_path / logger.CONTROL_FILE).read_text())
+    assert written["estopped"] is True and written["owner_id"] == "joystick"
+    ((period, tick),) = fake_ros.timers
+    assert period == logger.CONTROL_WRITE_EVERY_S
+    tick()
+
+
+def test_logger_survives_a_failed_control_write(fake_ros, monkeypatch, tmp_path):
+    fake_interfaces(monkeypatch)
+    run_main(monkeypatch, tmp_path)
+    (tmp_path / logger.CONTROL_FILE).mkdir()  # os.replace onto a directory fails
+    _, control = fake_ros.subscriptions
+    control[2](control_msg())  # must not raise into the executor
+    assert "control status not written" in fake_ros.errors[0]
 
 
 # ------------------------------------------------------------------ report
@@ -212,6 +393,20 @@ def test_host_dds_config_is_the_images_and_names_no_interface():
     assert "<AllowMulticast>spdp</AllowMulticast>" in body
     assert "<ParticipantIndex>none</ParticipantIndex>" in body
     assert "NetworkInterface" not in body  # the robot's file names it
+
+
+def test_battery_log_sources_the_interfaces_only_when_they_are_there():
+    script = (HOSTS / "battery_log.sh").read_text()
+    assert (
+        "INTERFACES_SETUP=${INTERFACES_SETUP:-/home/snorlax/rammp-interfaces-ros2/install/setup.bash}"
+        in script
+    )
+    # A missing or broken workspace must not stop the battery log.
+    assert (
+        "source /opt/ros/$ROS_DISTRO/setup.bash && "
+        "{ [ ! -f $INTERFACES_SETUP ] || source $INTERFACES_SETUP || true; } && exec python3"
+        in script
+    )
 
 
 def test_battery_log_runs_the_logger_with_the_report():

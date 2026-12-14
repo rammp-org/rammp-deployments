@@ -2290,6 +2290,19 @@ nodes:
         params: *orchestrator_params
         publishes: *orchestrator_publishes
         subscribes: *orchestrator_subscribes
+      # The same orchestrator on rammp-orchestrator's main, which moves only when dev is merged into it
+      # (first at 3783aae, rammp-orchestrator#48, 2026-12-14: the same tree as dev 69d5dfc), so it stays
+      # put while work goes on in dev. `:main` moves on every merge to main; prefer_latest pulls it at
+      # every start.
+      - id: orchestrator_main
+        kind: docker
+        ros_node_name: rammp_orchestrator
+        container:
+          <<: *orchestrator_container
+          image: ghcr.io/rammp-org/rammp-orchestrator:main
+        params: *orchestrator_params
+        publishes: *orchestrator_publishes
+        subscribes: *orchestrator_subscribes
 
   - name: feeding
     description: Robot-assisted feeding -- a capability engine the orchestrator drives, one bite per action
